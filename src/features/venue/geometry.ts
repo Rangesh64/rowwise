@@ -20,7 +20,7 @@ export function bowl(angle: number, row: number): [number, number, number] {
   ]
 }
 
-export const seats = sections.flatMap((section, sectionIndex) =>
+export const seats: Seat[] = sections.flatMap((section, sectionIndex) =>
   rowLabels.flatMap((row, rowIndex) =>
     Array.from({ length: 16 }, (_, index) => {
       const number = index + 1
@@ -31,7 +31,7 @@ export const seats = sections.flatMap((section, sectionIndex) =>
   ),
 )
 
-export type Seat = typeof seats[number]
+export type Seat = {id: string; section: string; row: string; rowIndex: number; number: number; position: [number,number,number]; price: number; accessible?: boolean; aisle?: boolean; block?: string}
 export const seatById = new Map(seats.map(seat => [seat.id, seat]))
 export const money = (value: number) => new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,

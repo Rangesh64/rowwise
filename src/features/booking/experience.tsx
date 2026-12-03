@@ -3,17 +3,31 @@
 import Link from 'next/link'
 import {Header} from '../matchday/header'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { money, rowLabels, seatById, seats, sections, type Seat } from '../venue/geometry'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { rowLabels, type Seat } from '../venue/geometry'
+import { layoutFor } from '../venue/layout'
+import { events, eventVenue, eventTime, formatPrice, type Event } from '../discovery/catalog'
 import { supabase } from '../../lib/supabase'
 import { confirmHold, guestPass, holdSeats, releaseHold, snapshot, subscribe } from './gateway'
 import { bestGroup, countdown, isAvailable, type Hold, type Inventory, type Receipt } from './inventory'
 
 const Stadium = dynamic(() => import('../venue/stadium'), { ssr: false, loading: () => <div className="stadium-canvas scene-error">Loading the stadium…</div> })
-const holdStorageKey = 'rowwise.active-hold.v1'
-const initialSeat = seats.find(seat => seat.id === '101-D-10')!
 
-export function BookingExperience({startingSeat}: {startingSeat?: string}) {
+
+export function BookingExperience({startingSeat, event = events[4]}: {startingSeat?: string; event?: Event}) {
+  const layout = useMemo(()=>layoutFor(event),[event])
+  const {seats,sections} = layout
+  const venue = eventVenue(event)
+  const money = (amount:number)=>formatPrice(amount,venue.currency)
+  const seatById = useMemo(()=>new Map(seats.map(seat=>[seat.id,seat])),[seats])
+  const initialSeat = seats.find(seat=>seat.row==='D'&&seat.number===10)!
+  const holdStorageKey = `rowwise.active-hold.${event.slug}`
+  const [resetKey,setResetKey] = useState(0)
+  const [budget,setBudget] = useState('')
+  const [accessible,setAccessible] = useState(false)
+  const [aisle,setAisle] = useState(false)
+  const preferences = {maxPerSeat:budget ? Number(budget):undefined,accessible,aisle}
+
   const start = seatById.get(startingSeat ?? '') ?? initialSeat
   const [inventory, setInventory] = useState<Inventory>({})
   const [now, setNow] = useState(0)
@@ -41,7 +55,7 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
     const serial = ++version.current
     const started = Date.now()
     try {
-      const response = await snapshot()
+      const response = await snapshot(event.slug)
       if (serial === version.current) {
         skew.current = response.now - (started + Date.now()) / 2
         setNow(Date.now() + skew.current)
@@ -61,7 +75,7 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
       }
       return availability.current
     }
-  }, [])
+  }, [event.slug,seatById,holdStorageKey])
 
   useEffect(() => {
     try {
@@ -83,10 +97,11 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
     if (supabase) {
       guestPass().then(pass => {
         if (!active) return
-        setHold(pass.hold ?? undefined)
-        if (pass.hold) {
-          setPicks(pass.hold.seats)
-          const seat = seatById.get(pass.hold.seats[0])
+        const recovered = pass.hold?.seats.every(id=>seatById.has(id)) ? pass.hold : null
+        setHold(recovered ?? undefined)
+        if (recovered) {
+          setPicks(recovered.seats)
+          const seat = seatById.get(recovered.seats[0])
           if (seat) { setSection(seat.section); setFocus(seat) }
         }
       }).catch(() => {}).finally(() => { if (active) setRestored(true) })
@@ -122,13 +137,13 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
 
   const selectedSection = sections.find(item => item.code === section)!
   const activeSeats = seats.filter(seat => seat.section === section)
-  const status = (id: string) => inventory[id]?.booked ? 'booked' : isAvailable(inventory, id, now) ? 'available' : 'held'
+  const status = (id: string) => inventory[id]?.locked ? 'locked' : inventory[id]?.booked ? 'booked' : isAvailable(inventory, id, now) ? 'available' : 'held'
   const focusStatus = status(focus.id)
   const picked = picks.map(id => seatById.get(id)!)
   const total = picked.reduce((sum, seat) => sum + seat.price, 0)
   const conflict = picks.some(id => !isAvailable(inventory, id, now))
   const alternate = !hold && (focusStatus !== 'available' || conflict)
-    ? bestGroup(inventory, Math.max(1, picks.length), focus, now)
+    ? bestGroup(inventory, Math.max(1, picks.length), focus, now, seats, preferences)
     : []
   const choose = (seat: Seat) => {
     setFocus(seat)
@@ -140,11 +155,13 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
       ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
     }
     if (event.key.toLowerCase() === 'v') { event.preventDefault(); preview(); return }
+    if(event.key==='Escape'){setViewpoint(false);return}
+    if(event.key==='Enter'||event.key===' '){event.preventDefault();if(!hold&&!busy&&isAvailable(inventory,seat.id,now)) {setPicks(previous=>previous.includes(seat.id)?previous.filter(id=>id!==seat.id):previous.length<8?[...previous,seat.id]:previous)};return}
     const step = movement[event.key]
     if (!step) return
     event.preventDefault()
     const row = rowLabels[seat.rowIndex + step[0]]
-    const next = seatById.get(`${seat.section}-${row}-${seat.number + step[1]}`)
+    const next = seats.find(next=>next.section===seat.section&&next.row===row&&next.number===seat.number+step[1])
     if (next) {
       choose(next)
       document.getElementById(`seat-${next.id}`)?.focus()
@@ -201,18 +218,20 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
     <main className="shell">
       <Header/>
       <div className="event">
-        <div><p className="eyebrow">NORTHLINE PARK / MATCHDAY</p><h1>The Northline Derby<span>.</span></h1></div>
-        <p className="event-meta"><strong>Saturday, 12 December</strong><br/>19:30 kickoff · Mumbai</p>
+        <div><p className="eyebrow">{venue.name} / {event.category}</p><h1>{event.title}</h1></div>
+        <p className="event-meta"><strong>{eventTime(event)}</strong><br/>Demo event · {venue.city}</p>
       </div>
 
       <div className="workspace">
         <div className="venue-column">
           <section className="scene" aria-label="Interactive 3D stadium" ref={scene}>
-            <Stadium selected={focus} picks={picks} viewpoint={viewpoint} seatStatus={status} onPick={choose} />
-            <div className="scene-label"><span className="signal"/>{viewpoint ? `SECTION ${focus.section} / ${focus.row}${focus.number}` : 'NORTHLINE PARK'}</div>
+            <Stadium layout={layout} resetKey={resetKey} selected={focus} picks={picks} viewpoint={viewpoint} seatStatus={status} onPick={choose} />
+            <div className="scene-label"><span className="signal"/>{viewpoint ? `SECTION ${focus.section} / ${focus.row}${focus.number}` : venue.name}</div>
             <button className="scene-toggle" type="button" onClick={preview}>{viewpoint ? 'Stadium overview' : 'View from this seat'}</button>
-            <p className="scene-hint">{viewpoint ? 'Simulated seat view · Drag to look around' : 'Drag to rotate · Scroll to zoom'}</p>
+            <p className="scene-hint">{viewpoint ? 'Simulated View From Seat · Drag to look around' : 'Drag to rotate · Scroll to zoom'}</p>
+          <button className="reset-view" onClick={()=>{setViewpoint(false);setResetKey(value=>value+1)}}>Reset view</button>
           </section>
+          <p className="simulation-note">Illustrative layout, not an official venue seat map. All events and payments are demonstrations.</p>
           <section className="seat-map" aria-label="Seat map">
             <div className="section-controls">
               <label htmlFor="section">Section</label>
@@ -221,12 +240,12 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
                 if (next) choose(next)
               }}>{sections.map(item => <option key={item.code} value={item.code}>{item.code} · {item.name}</option>)}</select>
             </div>
-            <div className="map-heading"><span>PITCH SIDE</span><span>{money(selectedSection.price)} / seat</span></div>
+            <div className="map-heading"><span>{layout.kind==='cinema'?'SCREEN':layout.kind==='arena'?'STAGE':'FIELD OF PLAY'}</span><span>{money(selectedSection.price)} / seat</span></div>
             <div className="rows">
               {rowLabels.map(row => <div className="seat-row" key={row}><span>{row}</span>{activeSeats.filter(seat => seat.row === row).map(seat =>
                 <button key={seat.id} id={`seat-${seat.id}`} type="button" tabIndex={focus.id === seat.id ? 0 : -1} onKeyDown={event => moveSeat(event, seat)} className={`seat ${status(seat.id)}${picks.includes(seat.id) ? ' picked' : ''}`}
                   aria-label={`Section ${seat.section}, row ${seat.row}, seat ${seat.number}, ${status(seat.id)}`}
-                  aria-pressed={focus.id === seat.id} onClick={() => choose(seat)}>{seat.number}</button>)}</div>)}
+                  aria-pressed={picks.includes(seat.id)} onClick={() => choose(seat)}>{seat.number}</button>)}</div>)}
             </div>
             <div className="legend"><span><i/>Available</span><span><i/>Held</span><span><i/>Booked</span><span><i/>Your selection</span></div>
           </section>
@@ -236,7 +255,7 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
           <div className="booking-top">
             <p className="eyebrow">SECTION {focus.section} / {selectedSection.name}</p>
             <div className="seat-title"><h2>Seat {focus.row}{focus.number}</h2><strong>{money(focus.price)}</strong></div>
-            <p className="seat-state">{focusStatus === 'held' ? (hold?.seats.includes(focus.id) ? 'Held for you' : `Held by another guest · ${countdown(Date.parse(inventory[focus.id].held_until!) - now)} left`) : focusStatus === 'booked' ? 'Booked' : ready ? 'Available' : 'Checking availability…'}</p>
+            <p className="seat-state">{focusStatus === 'held' ? (hold?.seats.includes(focus.id) ? 'Held for you' : `Another customer is holding this seat · ${countdown(Date.parse(inventory[focus.id].held_until!) - now)} left`) : focusStatus === 'locked' ? 'Not released by organizer' : focusStatus === 'booked' ? 'Booked' : ready ? 'Available' : 'Checking availability…'}</p>
             <button className="outline" type="button" onClick={add} disabled={!ready || (focusStatus !== 'available' && !picks.includes(focus.id)) || Boolean(hold) || busy || (picks.length >= 8 && !picks.includes(focus.id))}>{picks.includes(focus.id) ? 'Remove from selection' : 'Add this seat'}</button>
             {(focusStatus !== 'available' || conflict) && !hold && <p className="alternative">{alternate.length
               ? <button type="button" className="text-button" disabled={busy || !ready} onClick={() => suggest(alternate)}>Try {alternate.map(seat => `${seat.row}${seat.number}`).join(', ')} in section {alternate[0].section}</button>
@@ -244,8 +263,9 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
           </div>
           <div className="group">
             <div><h3>Sit together</h3><p>Find adjacent seats near this spot.</p></div>
-            <div className="group-actions"><label className="sr-only" htmlFor="group-size">Group size</label><select id="group-size" value={groupSize} onChange={event => setGroupSize(Number(event.target.value))}>{[2,3,4,5,6,7,8].map(count => <option key={count} value={count}>{count} seats</option>)}</select>
-            <button className="outline" type="button" disabled={!ready || Boolean(hold) || busy} onClick={() => suggest(bestGroup(inventory, groupSize, focus, now))}>Find seats</button></div>
+            <div className="group-actions"><label className="sr-only" htmlFor="group-size">Group size</label><select id="group-size" value={groupSize} onChange={event => setGroupSize(Number(event.target.value))}>{[1,2,3,4,5,6,7,8].map(count => <option key={count} value={count}>{count} seats</option>)}</select>
+            <button className="outline" type="button" disabled={!ready || Boolean(hold) || busy} onClick={() => suggest(bestGroup(inventory, groupSize, focus, now, seats, preferences))}>Find seats</button></div>
+            <div className="preferences"><label>Maximum per seat ({venue.currency})<input type="number" min="1" value={budget} onChange={e=>setBudget(e.target.value)} placeholder="Any price"/></label><label><input type="checkbox" checked={accessible} onChange={e=>setAccessible(e.target.checked)}/> Step-free demo positions only</label><label><input type="checkbox" checked={aisle} onChange={e=>setAisle(e.target.checked)}/> Include an aisle seat</label></div>
           </div>
           <div className="order">
             {receipt && <div className="receipt" role="status"><strong>Booking confirmed</strong><p>Reference {receipt.reference}</p><small>{receipt.seats.join(' · ')}</small><p><Link href="/pass">Open guest pass</Link></p></div>}
@@ -253,7 +273,7 @@ export function BookingExperience({startingSeat}: {startingSeat?: string}) {
             {picked.length > 0 && <ul className="tickets">{picked.map(seat => <li key={seat.id}>{seat.section} / {seat.row}{seat.number}</li>)}</ul>}
             {hold ? <>
               <p className="clock"><span>Held for you</span><strong>{countdown(remaining)}</strong></p>
-              <button type="button" className="primary" disabled={busy} onClick={() => finish(false)}>Confirm demo booking</button>
+              <Link className="primary action" href={`/checkout?event=${event.slug}`}>Continue to checkout</Link>
               <button type="button" className="text-button cancel" disabled={busy} onClick={() => finish(true)}>Release seats</button>
             </> : <button type="button" className="primary" disabled={!ready || !restored || !picks.length || conflict || busy} onClick={reserve}>{busy ? 'Reserving…' : 'Hold seats for 5 minutes'}</button>}
             {notice && <p className="notice" role="status">{notice}</p>}

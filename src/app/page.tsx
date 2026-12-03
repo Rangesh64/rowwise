@@ -1,2 +1,2 @@
-import { Opening } from '../features/matchday/opening'
-export default function Page() { return <Opening/> }
+import {EventListing} from '../features/discovery/pages'
+export default function Page(){return <EventListing/>}
