@@ -1,0 +1,106 @@
+import { supabase } from '../../lib/supabase'
+import { seats } from '../venue/geometry'
+import { HOLD_MS, isAvailable, type Availability, type Hold, type Inventory, type Receipt } from './inventory'
+
+const storageKey = 'rowwise.northline.v1'
+type Demo = { inventory: Inventory; holds: Record<string, Hold>; receipts: Record<string, Receipt> }
+let sessionRequest: Promise<void> | undefined
+
+function readDemo(): Demo {
+  const value = localStorage.getItem(storageKey)
+  if (value) return JSON.parse(value)
+  const inventory: Inventory = {}
+  seats.forEach((seat, i) => {
+    if (i % 13 === 3 || i % 19 === 5) inventory[seat.id] = { id: seat.id, booked: true, held_until: null }
+  })
+  return { inventory, holds: {}, receipts: {} }
+}
+
+async function updateDemo<T>(action: (state: Demo) => T) {
+  const update = () => {
+    const state = readDemo()
+    const result = action(state)
+    localStorage.setItem(storageKey, JSON.stringify(state))
+    return result
+  }
+  if (navigator.locks) return navigator.locks.request(storageKey, update)
+  return update()
+}
+
+async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+  const client = supabase
+  if (!client) throw new Error('Booking service unavailable.')
+  sessionRequest ??= (async () => {
+    const { data, error } = await client.auth.getSession()
+    if (error) throw error
+    if (!data.session) {
+      const result = await client.auth.signInAnonymously()
+      if (result.error) throw result.error
+    }
+  })().finally(() => { sessionRequest = undefined })
+  await sessionRequest
+  const { data, error } = await client.rpc(name, args)
+  if (error) throw new Error(error.message)
+  return data as T
+}
+
+export async function snapshot(): Promise<{ inventory: Inventory; now: number }> {
+  if (!supabase) return { inventory: readDemo().inventory, now: Date.now() }
+  const result = await supabase.rpc('rowwise_snapshot')
+  if (result.error) throw new Error(result.error.message)
+  const data = result.data as { seats: Availability[]; now: string }
+  return { inventory: Object.fromEntries(data.seats.map(seat => [seat.id, seat])), now: Date.parse(data.now) }
+}
+
+export function subscribe(refresh: () => void) {
+  if (!supabase) {
+    const onStorage = (event: StorageEvent) => { if (event.key === storageKey) refresh() }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }
+  const client = supabase
+  const channel = client.channel('northline-availability')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rowwise_inventory' }, refresh)
+    .subscribe(status => { if (status === 'SUBSCRIBED') refresh() })
+  return () => { void client.removeChannel(channel) }
+}
+
+export async function holdSeats(ids: string[], requestId: string): Promise<Hold> {
+  if (supabase) return rpc('rowwise_hold', { seat_ids: ids, request_id: requestId })
+  return updateDemo(state => {
+    const previous = state.holds[requestId]
+    if (previous && Date.parse(previous.expiresAt) > Date.now()) return previous
+    if (ids.some(id => !isAvailable(state.inventory, id, Date.now()))) throw new Error('A seat was just taken.')
+    const expiresAt = new Date(Date.now() + HOLD_MS).toISOString()
+    const hold = { id: requestId, seats: ids, expiresAt }
+    state.holds[hold.id] = hold
+    for (const id of ids) state.inventory[id] = { id, held_until: expiresAt, booked: false }
+    return hold
+  })
+}
+
+export async function confirmHold(hold: Hold): Promise<Receipt> {
+  if (supabase) return rpc('rowwise_confirm', { hold_id: hold.id })
+  return updateDemo(state => {
+    if (state.receipts[hold.id]) return state.receipts[hold.id]
+    const entry = state.holds[hold.id]
+    if (!entry || Date.parse(entry.expiresAt) <= Date.now()) throw new Error('Your seat hold expired.')
+    const receipt = { reference: hold.id.slice(0, 8).toUpperCase(), seats: entry.seats }
+    for (const id of entry.seats) state.inventory[id] = { id, held_until: null, booked: true }
+    state.receipts[hold.id] = receipt
+    delete state.holds[hold.id]
+    return receipt
+  })
+}
+
+export async function releaseHold(hold: Hold) {
+  if (supabase) return rpc('rowwise_release', { hold_id: hold.id })
+  return updateDemo(state => {
+    const entry = state.holds[hold.id]
+    if (!entry) return
+    if (Date.parse(entry.expiresAt) > Date.now()) {
+      for (const id of entry.seats) state.inventory[id] = { id, held_until: null, booked: false }
+    }
+    delete state.holds[hold.id]
+  })
+}
