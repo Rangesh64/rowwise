@@ -1,16 +1,44 @@
 import {NextResponse} from 'next/server'
-import {getEvent,eventVenue} from '../../../features/discovery/catalog'
-export const runtime='nodejs'
-const endpoint=process.env.OLLAMA_URL
-export async function POST(request:Request){
- let body:unknown;try{body=await request.json()}catch{return NextResponse.json({error:'Invalid request.'},{status:400})}
- if(!body||typeof body!=='object')return NextResponse.json({error:'Invalid request.'},{status:400})
- const input=body as Record<string,unknown>,event=getEvent(String(input.event??''));if(!event)return NextResponse.json({error:'Unknown event.'},{status:404})
- if(typeof input.origin!=='string'||input.origin.length>120||typeof input.preference!=='string'||input.preference.length>160)return NextResponse.json({error:'Check your preferences.'},{status:400})
- if(!endpoint)return NextResponse.json({error:'Live itinerary generation is unavailable on this deployment. Venue details and booking remain available.'},{status:503})
- let url:URL;try{url=new URL(endpoint)}catch{return NextResponse.json({error:'Itinerary service is not configured.'},{status:503})}
- if(!['https:','http:'].includes(url.protocol)||process.env.VERCEL&&url.hostname==='localhost')return NextResponse.json({error:'Itinerary service is unavailable.'},{status:503})
- const venue=eventVenue(event)
- const prompt=`Create a concise event-night itinerary. Use only the supplied facts. Do not invent routes, travel times, gates, restaurants, hours, fares or facilities. If unknown, explicitly say to check locally. Event: ${event.title}. Venue: ${venue.name}, ${venue.city}. Start: ${event.startsAt}. Duration estimate: ${event.duration} minutes. User origin: ${input.origin||'not given'}. Preferences: ${input.preference||'none'}. Output JSON with before, during, after strings.`
- try{const response=await fetch(new URL('/api/generate',url),{method:'POST',headers:{'content-type':'application/json',...(process.env.OLLAMA_TOKEN?{authorization:`Bearer ${process.env.OLLAMA_TOKEN}`}:{})},body:JSON.stringify({model:process.env.OLLAMA_MODEL??'llama3.2:3b',prompt,stream:false,format:{type:'object',properties:{before:{type:'string'},during:{type:'string'},after:{type:'string'}},required:['before','during','after']}}),signal:AbortSignal.timeout(22000)});if(!response.ok)throw Error('Model unavailable');const data=await response.json();const result=JSON.parse(data.response);if(['before','during','after'].some(key=>typeof result[key]!=='string'||result[key].length>700))throw Error('Invalid model response');return NextResponse.json({itinerary:result,simulated:true})}catch{return NextResponse.json({error:'The itinerary service is temporarily unavailable. Booking is unaffected.'},{status:503})}
+import {getEvent} from '../../../features/discovery/catalog'
+import {vibes} from '../../../features/concierge/dining'
+import {buildItinerary, travelModes, type PlanInput} from '../../../features/concierge/itinerary'
+
+export const runtime = 'nodejs'
+
+export async function POST(request: Request) {
+  const data = await request.json().catch(() => null)
+  if (!data || typeof data !== 'object') return NextResponse.json({error:'Invalid request.'},{status:400})
+  const event = getEvent(data.event)
+  if (!event) return NextResponse.json({error:'Unknown event.'},{status:404})
+  for (const [key,limit] of Object.entries({origin:120,preference:160,seat:100,dining:80})) {
+    if (data[key] !== undefined && (typeof data[key] !== 'string' || data[key].length > limit)) {
+      return NextResponse.json({error:'Check your itinerary details.'},{status:400})
+    }
+  }
+  const minutes = data.journeyMinutes ?? 45
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 720) return NextResponse.json({error:'Travel time must be between 1 and 720 minutes.'},{status:400})
+  const input: PlanInput = {
+    origin:data.origin ?? '', preference:data.preference ?? '', seat:data.seat ?? '', dining:data.dining ?? '',
+    mode:travelModes.includes(data.mode) ? data.mode : 'Transit', vibe:vibes.includes(data.vibe) ? data.vibe : 'Friends', journeyMinutes:minutes,
+  }
+  const itinerary = buildItinerary(event,input)
+  const endpoint = process.env.OLLAMA_URL || (!process.env.VERCEL && process.env.NODE_ENV === 'development' ? 'http://127.0.0.1:11434' : '')
+  if (endpoint && itinerary.available.length && !input.dining) {
+    try {
+      const url = new URL('/api/generate',endpoint)
+      if (process.env.VERCEL && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)) return NextResponse.json({itinerary})
+      const response = await fetch(url,{
+        method:'POST', headers:{'content-type':'application/json',...(process.env.OLLAMA_TOKEN ? {authorization:`Bearer ${process.env.OLLAMA_TOKEN}`} : {})},
+        body:JSON.stringify({model:process.env.OLLAMA_MODEL || 'llama3.2:3b',stream:false,options:{temperature:0,num_predict:50},
+          format:{type:'object',properties:{dining:{type:'string',enum:itinerary.available.map(spot => spot.id)}},required:['dining']},
+          prompt:`Choose the best open restaurant for this group from the supplied options. Return only the chosen dining id as JSON. Group: ${JSON.stringify(input.vibe)}. Preferences: ${JSON.stringify(input.preference)}. Options: ${JSON.stringify(itinerary.available)}`}),
+        signal:AbortSignal.timeout(3500), cache:'no-store',
+      })
+      if (response.ok) {
+        const selection = JSON.parse((await response.json()).response)
+        if (itinerary.available.some(spot => spot.id === selection.dining)) return NextResponse.json({itinerary:buildItinerary(event,{...input,dining:selection.dining})})
+      }
+    } catch {}
+  }
+  return NextResponse.json({itinerary})
 }

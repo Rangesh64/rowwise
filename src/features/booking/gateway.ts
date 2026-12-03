@@ -76,7 +76,7 @@ export async function holdSeats(ids: string[], requestId: string): Promise<Hold>
     if (previous && Date.parse(previous.expiresAt) > Date.now()) return previous
     if (ids.some(id => !isAvailable(state.inventory, id, Date.now()))) throw new Error('A seat was just taken.')
     const expiresAt = new Date(Date.now() + HOLD_MS).toISOString()
-    const hold = { id: requestId, seats: ids, expiresAt }
+    const hold = { id: requestId, seats: ids, expiresAt,eventId:'northline-derby',total:seats.filter(s=>ids.includes(s.id)).reduce((v,s)=>v+s.price,0) }
     state.holds[hold.id] = hold
     for (const id of ids) state.inventory[id] = { id, held_until: expiresAt, booked: false }
     return hold
@@ -89,7 +89,7 @@ export async function confirmHold(hold: Hold): Promise<Receipt> {
     if (state.receipts[hold.id]) return state.receipts[hold.id]
     const entry = state.holds[hold.id]
     if (!entry || Date.parse(entry.expiresAt) <= Date.now()) throw new Error('Your seat hold expired.')
-    const receipt = { reference: hold.id.slice(0, 8).toUpperCase(), seats: entry.seats }
+    const receipt = { reference: hold.id.slice(0, 8).toUpperCase(), seats: entry.seats,eventId:entry.eventId,total:entry.total }
     for (const id of entry.seats) state.inventory[id] = { id, held_until: null, booked: true }
     state.receipts[hold.id] = receipt
     delete state.holds[hold.id]
@@ -112,7 +112,7 @@ export async function releaseHold(hold: Hold) {
 export async function guestPass(): Promise<{guest: string; hold: Hold | null; receipts: Receipt[]}> {
   if (!supabase) {
     const state = readDemo()
-    return { guest: 'Local guest', receipts: Object.values(state.receipts).reverse(), hold: null }
+    return { guest: 'Local guest', receipts: Object.values(state.receipts).reverse(), hold: Object.values(state.holds).find(h=>Date.parse(h.expiresAt)>Date.now())??null }
   }
   const { data, error } = await supabase.auth.getSession()
   if (error) throw error

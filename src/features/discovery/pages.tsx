@@ -1,10 +1,43 @@
 import Link from 'next/link'
-import {Header} from '../matchday/header'
-import {events,venues,eventVenue,eventTime,formatPrice,type Category,type Event} from './catalog'
-export function EventListing({category}: {category?:Category}) {
- const list=events.filter(event=>!category||event.category===category)
- return <main className="shell discovery"><Header/><section className="discovery-hero"><p className="eyebrow">ROWWISE / THE WORLD, FROM YOUR SEAT</p><h1>{category ? {cricket:'The long game.',football:'Under the floodlights.',movies:'Find your frame.',comedy:'A room that laughs.'}[category] : <>The best part<br/>is being there.</>}</h1><p>Explore the venue, see a simulated sightline, and choose a seat with confidence.</p></section><nav className="category-nav" aria-label="Explore categories">{(['cricket','football','movies','comedy'] as const).map(item=><Link key={item} aria-current={category===item?'page':undefined} href={`/${item}`}>{item}</Link>)}<Link href="/dine-out">Dine out</Link></nav><section className="event-list" aria-label="Demo experiences">{list.map((event,index)=><EventRow key={event.slug} event={event} index={index}/>)}</section><p className="catalog-note">These are demonstration events with illustrative layouts and availability. They are not official listings.</p></main>
+import { CalendarDays, DoorOpen, MapPin, ScanEye, Ticket, Users, Utensils } from 'lucide-react'
+import { Header } from '../matchday/header'
+import { events, eventVenue, eventTime, type Category, type Event, getVenue } from './catalog'
+import { Gallery } from './gallery'
+import { Listings } from './listing'
+import { Feature } from './feature'
+import { venuePhotos } from './photos'
+import './discovery.css'
+
+const labels: Record<Category,string> = {cricket:'Cricket', football:'Football', movies:'Movies', comedy:'Comedy'}
+
+export function EventListing({ category }: { category?: Category }) {
+  const list = events.filter(event => !category || event.category === category)
+  const featured = list[0]
+  return <main className="shell rw-discovery"><Header/><Feature event={featured}/>
+    <Listings list={list} title={category ? labels[category] + ' tickets' : 'What’s on'}/>
+    {!category && <section className="rw-services"><h2>Plan your visit</h2><div>
+      <Link href={`/event/${featured.slug}/seats`}><ScanEye/>Preview a seat in 360°</Link>
+      <Link href={`/event/${featured.slug}/seats?finder=1`}><Users/>Find seats together</Link>
+      <Link href={`/event/${featured.slug}/plan`}><Utensils/>Plan a night out</Link>
+      <Link href="/organizer"><Ticket/>Schedule a ticket drop</Link>
+    </div></section>}
+    <p className="rw-disclaimer">Demonstration listings · Illustrative seat views · Demo checkout</p>
+  </main>
 }
-function EventRow({event,index}: {event:Event;index:number}) {const venue=eventVenue(event);return <Link className="event-row" href={`/event/${event.slug}`} style={{'--event-accent':venue.accent} as React.CSSProperties}><span className="event-index">{String(index+1).padStart(2,'0')} / {event.category}</span><span className={`event-visual ${venue.kind}`} aria-hidden="true"><i/><i/><i/></span><span className="event-copy"><strong>{event.title}</strong><small>{venue.name} · {venue.city}</small></span><span className="event-time">{eventTime(event)}<small>From {formatPrice(event.price,venue.currency)}</small></span></Link>}
-export function EventDetail({event}: {event:Event}) {const venue=eventVenue(event);return <main className="shell discovery"><Header/><div className="detail-back"><Link href={`/${event.category}`}>← {event.category}</Link></div><section className="detail-hero"><div><p className="eyebrow">{event.category} / {venue.city}</p><h1>{event.title}</h1><p>{event.subtitle}</p><p className="detail-fact">{eventTime(event)} · {venue.name}</p><Link className="primary action" href={`/event/${event.slug}/seats`}>Explore seats</Link></div><div className={`detail-art ${venue.kind}`} aria-hidden="true"><span>{venue.kind==='cinema'?'SCREEN':venue.kind==='arena'?'STAGE':'FIELD'}</span></div></section><div className="detail-bottom"><div><Link href={`/venue/${venue.slug}`}>About the venue</Link> · <Link href={`/event/${event.slug}/plan`}>Plan your evening</Link></div><span>Simulated seat views · Five-minute holds · Demo checkout</span></div></main>}
-export function VenueDetail({slug}: {slug:string}) {const venue=venues.find(v=>v.slug===slug)!;return <main className="shell discovery"><Header/><section className="venue-hero"><p className="eyebrow">VENUE / {venue.city}</p><h1>{venue.name}</h1><p>{venue.description}</p></section><h2 className="listing-title">Explore this venue</h2><section className="event-list">{events.filter(e=>e.venue===slug).map((event,i)=><EventRow key={event.slug} event={event} index={i}/>)}</section><p className="catalog-note">ROWWISE uses an illustrative venue model. Layouts and sightlines are simulations.</p></main>}
+
+export function EventDetail({ event }: { event: Event }) {
+  const venue = eventVenue(event)
+  return <main className="shell rw-discovery"><Header/><Feature event={event} detail/>
+    <div className="rw-detail-links"><Link href={`/venue/${venue.slug}`}><DoorOpen/>Venue details</Link><Link href={`/event/${event.slug}/plan`}><Utensils/>Plan your night out</Link></div>
+    <section className="rw-event-facts"><div><p className="rw-small-type">{labels[event.category]}</p><h2>{event.subtitle}</h2></div>
+      <div><p><CalendarDays/>{eventTime(event)} · {event.duration} min</p><p><MapPin/>{venue.name}, {venue.city}</p></div></section>
+    <Gallery slug={venue.slug}/><p className="rw-disclaimer">Demonstration event · Simulated seat views · Five-minute holds</p></main>
+}
+
+export function VenueDetail({ slug }: { slug: string }) {
+  const venue = getVenue(slug)!
+  const photo = venuePhotos[slug][1]
+  return <main className="shell rw-discovery"><Header/><section className="rw-feature rw-venue-feature"><img className="rw-cover-image" src={photo.src} alt={photo.caption} fetchPriority="high"/><div className="rw-scrim"/>
+    <div className="rw-feature-copy"><p className="rw-date">{venue.city} / {venue.country}</p><h1>{venue.name}</h1><p>{venue.description}</p></div></section>
+    <Gallery slug={slug}/><Listings list={events.filter(e => e.venue === slug)} title="At this venue"/></main>
+}
