@@ -31,3 +31,13 @@ The database locks seats in a consistent order and uses its own clock to expire 
 - `supabase/migrations` — inventory, permissions, realtime publication, and booking transactions.
 
 Before accepting real payments or traffic, configure permanent customer accounts, bot protection, and a payment provider. Replace Northline Park with measured venue geometry if presenting sightlines for a real venue.
+
+## Presentation walkthrough
+
+1. Open the matchday cover, choose a stand, and preview the simulated sightline. Choose seats to continue with that seat focused.
+2. Use the arrow keys in the map and press V for the seat view. Find a group, then place a hold. In a second browser profile, inspect the same seat and its countdown.
+3. Confirm the demo booking. Open Guest pass and refresh to retrieve tickets belonging to the signed-in guest. Returning to booking restores an unexpired hold from the database.
+4. Open Match operations from the cover footer. Select a stand and run a quantity and discount projection. This is a planning simulation. Only the booking functions change inventory.
+5. On localhost, start Ollama with llama3.2:3b available (or set OLLAMA_MODEL to another installed text model). Run the projection and choose the local briefing. The hosted site provides deterministic projections without needing a workstation connection.
+
+Apply all SQL migrations in filename order to a new database. Existing Northline deployments need only the guest-pass migration for this release.

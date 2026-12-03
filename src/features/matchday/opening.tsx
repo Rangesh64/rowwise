@@ -23,6 +23,6 @@ export function Opening() {
       <select id="stand" value={seat.section} onChange={e => select(seats.find(s => s.section === e.target.value && s.row === 'D' && s.number === 9)!)}>{sections.map(s => <option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}</select>
       <p>{section.name} <strong>{money(seat.price)} / seat</strong></p>
       <Link className="primary action" href={'/book?seat=' + seat.id}>Choose seats</Link></div>
-    </article><footer className="folio"><span>Northline Park · Fictional venue</span></footer>
+    </article><footer className="folio"><span>Northline Park · Fictional venue</span><Link href="/organizer">Match operations</Link></footer>
   </main>
 }
