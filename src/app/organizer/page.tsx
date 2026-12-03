@@ -23,7 +23,7 @@ export default function Page() {
     const refresh = async () => {
       const current = ++revision
       try {
-        const data = await snapshot()
+        const data = await snapshot('northline-derby')
         if (active && current === revision) {setReport(standReport(data.inventory,data.now)); setOffline(false)}
       } catch {if (active && current === revision) setOffline(true)}
     }
@@ -45,7 +45,7 @@ export default function Page() {
     finally {setLoading(false)}
   }
   return <main className="shell"><Header/><section className="paper ops"><p className="eyebrow">Northline Park / Match operations</p>
-    <h1>Stand report.</h1><p className="intro">Track open seats and active holds by stand. Select a stand to model a ticket offer.</p>
+    <nav className="category-nav" aria-label="Organizer tools"><Link href="/organizer/events">Demo events</Link><Link href="/organizer/studio">Time-travel simulation</Link></nav><h1>Stand report.</h1><p className="intro">Track open seats and active holds by stand. Select a stand to model a ticket offer.</p>
     {offline && <p role="status">Inventory connection interrupted. Reconnecting…</p>}
     {!report.length && !offline && <p>Loading inventory…</p>}
     <table><caption className="sr-only">Inventory by stand</caption><thead><tr><th>Stand</th><th>Free</th><th>Held</th><th>Booked</th></tr></thead><tbody>{report.map(s=><tr key={s.code} className={s.code===code?'active-stand':''}><th scope="row"><button aria-pressed={s.code===code} onClick={()=>{setCode(s.code);setResult('');setBrief('')}}>{s.code} · {s.name}</button></th><td>{s.available}</td><td>{s.held}</td><td>{s.booked}</td></tr>)}</tbody></table>
