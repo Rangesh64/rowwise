@@ -104,3 +104,15 @@ export async function releaseHold(hold: Hold) {
     delete state.holds[hold.id]
   })
 }
+
+export async function guestPass(): Promise<{guest: string; hold: Hold | null; receipts: Receipt[]}> {
+  if (!supabase) {
+    const state = readDemo()
+    return { guest: 'Local guest', receipts: Object.values(state.receipts).reverse(), hold: null }
+  }
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  if (!data.session) return {guest: 'New guest', receipts: [], hold: null}
+  const pass = await rpc<{hold: Hold | null; receipts: Receipt[]}>('rowwise_guest_pass')
+  return {...pass, guest: 'Guest ' + data.session.user.id.slice(0, 6).toUpperCase()}
+}

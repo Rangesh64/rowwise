@@ -97,6 +97,14 @@ function createStadium(scene: T.Scene) {
     strip(a, b, 8.8, 8.8, -0.2, 5.2, concrete)
     strip(a, b, 8.75, 8.89, 5.22, 5.22, concrete)
   }
+  const steel = material('#899788')
+  const lamps = new T.MeshBasicMaterial({color: '#fff1bf'})
+  for (const x of [-36,36]) for (const z of [-50,50]) {
+    for (const offset of [-0.65,0.65]) box(x+offset,8,z,0.22,16,0.24,steel)
+    for (let level=2; level<16; level+=2) box(x,level,z,1.5,0.15,0.24,steel)
+    box(x,16,z,5.8,1.5,0.55,concrete)
+    for (let lamp=0; lamp<6; lamp++) box(x-2.3+lamp*0.92,16,z-Math.sign(z)*0.3,0.68,0.84,0.1,lamps)
+  }
   return { bottoms, backs }
 }
 
@@ -136,6 +144,7 @@ export default function Stadium(props: Props) {
     let prior: Props | undefined
     let lastSelection = ''
     const lift = new Float32Array(seats.length)
+    const returnPosition = overview.clone()
     const goal = new T.Vector3()
     const aim = new T.Vector3()
     const direction = new T.Vector3()
@@ -222,6 +231,7 @@ export default function Stadium(props: Props) {
       const seat = current.current.viewpoint ? current.current.selected : undefined
       const key = seat?.id ?? ''
       if (key !== lastSelection) {
+        if (seat && !lastSelection) returnPosition.copy(camera.position)
         lastSelection = key
         moving = true
         controls.enabled = false
@@ -234,7 +244,7 @@ export default function Stadium(props: Props) {
           yaw = 0
           pitch = 0
         } else {
-          goal.copy(overview)
+          goal.copy(returnPosition)
           aim.copy(center)
         }
       }

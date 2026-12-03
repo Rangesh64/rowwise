@@ -1,22 +1,25 @@
 'use client'
 
+import Link from 'next/link'
+import {Header} from '../matchday/header'
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { money, rowLabels, seatById, seats, sections, type Seat } from '../venue/geometry'
 import { supabase } from '../../lib/supabase'
-import { confirmHold, holdSeats, releaseHold, snapshot, subscribe } from './gateway'
+import { confirmHold, guestPass, holdSeats, releaseHold, snapshot, subscribe } from './gateway'
 import { bestGroup, countdown, isAvailable, type Hold, type Inventory, type Receipt } from './inventory'
 
 const Stadium = dynamic(() => import('../venue/stadium'), { ssr: false, loading: () => <div className="stadium-canvas scene-error">Loading the stadium…</div> })
 const holdStorageKey = 'rowwise.active-hold.v1'
 const initialSeat = seats.find(seat => seat.id === '101-D-9')!
 
-export function BookingExperience() {
+export function BookingExperience({startingSeat}: {startingSeat?: string}) {
+  const start = seatById.get(startingSeat ?? '') ?? initialSeat
   const [inventory, setInventory] = useState<Inventory>({})
   const [now, setNow] = useState(0)
   const [ready, setReady] = useState(false)
-  const [section, setSection] = useState<Seat['section']>('101')
-  const [focus, setFocus] = useState(initialSeat)
+  const [section, setSection] = useState<Seat['section']>(start.section)
+  const [focus, setFocus] = useState(start)
   const [picks, setPicks] = useState<string[]>([])
   const [groupSize, setGroupSize] = useState(2)
   const [viewpoint, setViewpoint] = useState(false)
@@ -76,7 +79,19 @@ export function BookingExperience() {
     } catch {
       sessionStorage.removeItem(holdStorageKey)
     }
-    setRestored(true)
+    let active = true
+    if (supabase) {
+      guestPass().then(pass => {
+        if (!active) return
+        setHold(pass.hold ?? undefined)
+        if (pass.hold) {
+          setPicks(pass.hold.seats)
+          const seat = seatById.get(pass.hold.seats[0])
+          if (seat) { setSection(seat.section); setFocus(seat) }
+        }
+      }).catch(() => {}).finally(() => { if (active) setRestored(true) })
+    } else setRestored(true)
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -184,10 +199,7 @@ export function BookingExperience() {
 
   return (
     <main className="shell">
-      <header className="mast">
-        <div className="wordmark"><span className="mark" aria-hidden="true"><i/><i/><i/></span>ROWWISE</div>
-        <span className="mast-note">{supabase ? 'Live booking' : 'Demo venue'}</span>
-      </header>
+      <Header/>
       <div className="event">
         <div><p className="eyebrow">NORTHLINE PARK / MATCHDAY</p><h1>The Northline Derby<span>.</span></h1></div>
         <p className="event-meta"><strong>Saturday, 12 December</strong><br/>19:30 kickoff · Mumbai</p>
@@ -236,14 +248,14 @@ export function BookingExperience() {
             <button className="outline" type="button" disabled={!ready || Boolean(hold) || busy} onClick={() => suggest(bestGroup(inventory, groupSize, focus, now))}>Find seats</button></div>
           </div>
           <div className="order">
-            {receipt && <div className="receipt" role="status"><strong>Booking confirmed</strong><p>Reference {receipt.reference}</p><small>{receipt.seats.join(' · ')}</small></div>}
+            {receipt && <div className="receipt" role="status"><strong>Booking confirmed</strong><p>Reference {receipt.reference}</p><small>{receipt.seats.join(' · ')}</small><p><Link href="/pass">Open guest pass</Link></p></div>}
             <div className="total"><span>{picked.length ? `${picked.length} ${picked.length === 1 ? 'seat' : 'seats'} selected` : 'Your selection'}</span><strong>{money(total)}</strong></div>
             {picked.length > 0 && <ul className="tickets">{picked.map(seat => <li key={seat.id}>{seat.section} / {seat.row}{seat.number}</li>)}</ul>}
             {hold ? <>
               <p className="clock"><span>Held for you</span><strong>{countdown(remaining)}</strong></p>
               <button type="button" className="primary" disabled={busy} onClick={() => finish(false)}>Confirm demo booking</button>
               <button type="button" className="text-button cancel" disabled={busy} onClick={() => finish(true)}>Release seats</button>
-            </> : <button type="button" className="primary" disabled={!ready || !picks.length || conflict || busy} onClick={reserve}>{busy ? 'Reserving…' : 'Hold seats for 5 minutes'}</button>}
+            </> : <button type="button" className="primary" disabled={!ready || !restored || !picks.length || conflict || busy} onClick={reserve}>{busy ? 'Reserving…' : 'Hold seats for 5 minutes'}</button>}
             {notice && <p className="notice" role="status">{notice}</p>}
             <p className="checkout-note">Demo checkout · no payment is collected</p>
           </div>
