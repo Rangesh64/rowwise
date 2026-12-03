@@ -18,11 +18,16 @@ export async function POST(request: Request) {
     const response = await fetch('http://127.0.0.1:11434/api/generate',{
       method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.timeout(45000),
       body:JSON.stringify({model:process.env.OLLAMA_MODEL || 'llama3.2:3b',stream:false,
-        prompt:`Write two plain sentences for a stadium ticket planner about this hypothetical offer. Explain the tradeoff using only these figures. Stand: ${stand.name}. Available: ${body.available}. Offer: ${body.count} seats at INR ${body.unit} instead of INR ${stand.price}. Assume no demand forecast. No actions can be taken.`,
-        options:{num_predict:100,temperature:0.2}})})
+        format:{type:'object',properties:{focus:{type:'string',enum:['capacity','discount']}},required:['focus']},
+        prompt:`Select the most useful planning emphasis for this hypothetical stand offer: capacity or discount. Available: ${body.available}. Offer quantity: ${body.count}. Standard price: ${stand.price}. Offer price: ${body.unit}.`,
+        options:{num_predict:40,temperature:0}})})
     if (!response.ok) throw new Error()
     const data = await response.json()
-    if(typeof data.response !== 'string' || !data.response.trim()) throw new Error()
-    return NextResponse.json({message:data.response.trim()})
+    const {focus} = JSON.parse(data.response)
+    if (focus !== 'capacity' && focus !== 'discount') throw new Error()
+    const message = focus === 'capacity'
+      ? `If all ${body.count} offer tickets sell, ${body.available - body.count} of the currently available seats would remain.`
+      : `Each offer ticket costs INR ${stand.price - body.unit} less than the standard price. Across ${body.count} tickets, that is INR ${(stand.price - body.unit) * body.count} in total discounts.`
+    return NextResponse.json({message})
   } catch {return NextResponse.json({message:'Local Ollama is unavailable. The calculated projection is still available.'},{status:503})}
 }
