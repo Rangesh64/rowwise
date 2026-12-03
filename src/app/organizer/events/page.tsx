@@ -1,0 +1,4 @@
+import Link from 'next/link'
+import {Header} from '../../../features/matchday/header'
+import {events,eventVenue,eventTime} from '../../../features/discovery/catalog'
+export default function Page(){return <main className="shell discovery"><Header/><section className="venue-hero"><p className="eyebrow">ORGANIZER / DEMO EVENTS</p><h1>Event inventory.</h1><p>Explore the demonstration schedule and its isolated release simulation. Live inventory controls require an assigned organizer account.</p></section><section className="event-list">{events.map(event=><div className="organizer-event" key={event.slug}><div><strong>{event.title}</strong><p>{eventVenue(event).name} · {eventTime(event)}</p></div><Link href={`/event/${event.slug}/seats`}>View inventory</Link></div>)}</section><Link className="primary action" href="/organizer/studio">Open simulation</Link></main>}

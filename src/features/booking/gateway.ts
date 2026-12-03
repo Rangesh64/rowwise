@@ -46,7 +46,11 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
 
 export async function snapshot(eventId?: string): Promise<{ inventory: Inventory; now: number }> {
   if (!supabase) {if(eventId && eventId!=='northline-derby') throw new Error('Connect the booking database to load this event.');return { inventory: readDemo().inventory, now: Date.now() }}
-  const result = await supabase.rpc(eventId ? 'rowwise_event_snapshot' : 'rowwise_snapshot', eventId ? {event_slug:eventId}:undefined)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 9000)
+  let result
+  try { result = await supabase.rpc(eventId ? 'rowwise_event_snapshot' : 'rowwise_snapshot', eventId ? {event_slug:eventId}:undefined).abortSignal(controller.signal) }
+  finally { clearTimeout(timer) }
   if (result.error) throw new Error(result.error.message)
   const data = result.data as { seats: Availability[]; now: string }
   return { inventory: Object.fromEntries(data.seats.map(seat => [seat.id, seat])), now: Date.parse(data.now) }
