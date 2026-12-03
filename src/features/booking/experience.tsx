@@ -48,6 +48,7 @@ export function BookingExperience() {
         availability.current = response.inventory
         setInventory(response.inventory)
         setReady(true)
+        setNotice(previous => previous.startsWith('Seat availability is temporarily') ? '' : previous)
       }
       return response.inventory
     } catch {
@@ -87,9 +88,12 @@ export function BookingExperience() {
   useEffect(() => {
     void refresh()
     const stop = subscribe(refresh)
+    const reconnect = () => { if (!document.hidden) void refresh() }
+    document.addEventListener('visibilitychange', reconnect)
+    window.addEventListener('online', reconnect)
     const heartbeat = window.setInterval(refresh, 12000)
     const timer = window.setInterval(() => setNow(Date.now() + skew.current), 1000)
-    return () => { version.current++; stop(); clearInterval(heartbeat); clearInterval(timer) }
+    return () => { version.current++; document.removeEventListener('visibilitychange', reconnect); window.removeEventListener('online', reconnect); stop(); clearInterval(heartbeat); clearInterval(timer) }
   }, [refresh])
 
   const remaining = hold ? Date.parse(hold.expiresAt) - now : 0
@@ -120,6 +124,7 @@ export function BookingExperience() {
     const movement: Record<string, [number, number]> = {
       ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
     }
+    if (event.key.toLowerCase() === 'v') { event.preventDefault(); preview(); return }
     const step = movement[event.key]
     if (!step) return
     event.preventDefault()
@@ -141,6 +146,7 @@ export function BookingExperience() {
     setPicks(group.map(seat => seat.id))
     setReceipt(undefined)
     choose(group[0])
+    if (group[0].row !== group[group.length - 1].row) setNotice('One row could not fit everyone. These seats line up across two adjacent rows.')
   }
 
   async function reserve() {
@@ -218,7 +224,7 @@ export function BookingExperience() {
           <div className="booking-top">
             <p className="eyebrow">SECTION {focus.section} / {selectedSection.name}</p>
             <div className="seat-title"><h2>Seat {focus.row}{focus.number}</h2><strong>{money(focus.price)}</strong></div>
-            <p className="seat-state">{focusStatus === 'held' ? (hold?.seats.includes(focus.id) ? 'Held for you' : `Held by another guest · ${countdown(Date.parse(inventory[focus.id].held_until!) - now)} left`) : focusStatus === 'booked' ? 'Booked' : 'Available'}</p>
+            <p className="seat-state">{focusStatus === 'held' ? (hold?.seats.includes(focus.id) ? 'Held for you' : `Held by another guest · ${countdown(Date.parse(inventory[focus.id].held_until!) - now)} left`) : focusStatus === 'booked' ? 'Booked' : ready ? 'Available' : 'Checking availability…'}</p>
             <button className="outline" type="button" onClick={add} disabled={!ready || (focusStatus !== 'available' && !picks.includes(focus.id)) || Boolean(hold) || busy || (picks.length >= 8 && !picks.includes(focus.id))}>{picks.includes(focus.id) ? 'Remove from selection' : 'Add this seat'}</button>
             {(focusStatus !== 'available' || conflict) && !hold && <p className="alternative">{alternate.length
               ? <button type="button" className="text-button" disabled={busy || !ready} onClick={() => suggest(alternate)}>Try {alternate.map(seat => `${seat.row}${seat.number}`).join(', ')} in section {alternate[0].section}</button>

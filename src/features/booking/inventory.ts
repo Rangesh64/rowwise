@@ -12,23 +12,26 @@ export function isAvailable(inventory: Inventory, id: string, now: number) {
 }
 
 export function bestGroup(inventory: Inventory, count: number, anchor: Seat, now: number): Seat[] {
+  if (!Number.isInteger(count) || count < 1 || count > 8) return []
   let score = Infinity
   let best: Seat[] = []
-  for (let index = 0; index <= seats.length - count; index++) {
-    const group = seats.slice(index, index + count)
-    const first = group[0]
-    const last = group[group.length - 1]
-    if (first.section !== last.section || first.row !== last.row ||
-        group.some(seat => !isAvailable(inventory, seat.id, now))) continue
-    const middle = group[Math.floor(group.length / 2)]
-    const distance = Math.hypot(
-      middle.position[0] - anchor.position[0], middle.position[2] - anchor.position[2],
-    )
-    const rank = distance + Math.abs(middle.price - anchor.price) / 80 +
-      (middle.section === anchor.section ? 0 : 15)
-    if (rank < score) {
-      score = rank
-      best = group
+  const consider = (group: Seat[]) => {
+    if (group.length !== count || group.some(seat => !isAvailable(inventory, seat.id, now))) return
+    const rank = group.reduce((sum, seat) => sum +
+      Math.hypot(seat.position[0] - anchor.position[0], seat.position[2] - anchor.position[2]) +
+      Math.abs(seat.price - anchor.price) / 80 + (seat.section === anchor.section ? 0 : 15), 0)
+    if (rank < score) { score = rank; best = group }
+  }
+  for (let i = 0; i < seats.length; i++) {
+    if (seats[i].number + count - 1 <= 16) consider(seats.slice(i, i + count))
+  }
+  if (best.length || count < 2) return best
+  const front = Math.ceil(count / 2)
+  const back = count - front
+  for (let i = 0; i < seats.length; i++) {
+    if (seats[i].row === 'H' || seats[i].number + front - 1 > 16) continue
+    for (let offset = 0; offset <= front - back; offset++) {
+      consider([...seats.slice(i, i + front), ...seats.slice(i + 16 + offset, i + 16 + offset + back)])
     }
   }
   return best
