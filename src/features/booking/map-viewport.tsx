@@ -2,10 +2,13 @@
 import {useEffect,useRef,type ReactNode} from 'react'
 export function MapViewport({children,section,reset}:{children:ReactNode;section:string;reset:number}){
   const box=useRef<HTMLDivElement>(null), content=useRef<HTMLDivElement>(null)
+  const previousSection=useRef(section)
   useEffect(()=>{
     const host=box.current!, layer=content.current!
     let x=0,y=0,scale=1,dx=0,dy=0,frame=0,momentum=0,dragged=false
     const pointers=new Map<number,{x:number;y:number}>()
+    if(previousSection.current!==section && host.clientWidth<560){scale=1.15;x=(host.clientWidth-layer.offsetWidth*scale)/2}
+    previousSection.current=section
     let origin={x:0,y:0}
     const paint=()=>{
       x=Math.min(0,Math.max(Math.min(0,host.clientWidth-layer.offsetWidth*scale),x))
