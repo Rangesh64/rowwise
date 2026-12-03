@@ -11,7 +11,7 @@ import { bestGroup, countdown, isAvailable, type Hold, type Inventory, type Rece
 
 const Stadium = dynamic(() => import('../venue/stadium'), { ssr: false, loading: () => <div className="stadium-canvas scene-error">Loading the stadium…</div> })
 const holdStorageKey = 'rowwise.active-hold.v1'
-const initialSeat = seats.find(seat => seat.id === '101-D-9')!
+const initialSeat = seats.find(seat => seat.id === '101-D-10')!
 
 export function BookingExperience({startingSeat}: {startingSeat?: string}) {
   const start = seatById.get(startingSeat ?? '') ?? initialSeat

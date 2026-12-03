@@ -3,8 +3,10 @@ import { sections } from '../../../features/venue/geometry'
 
 export async function POST(request: Request) {
   const url = new URL(request.url)
+  const host = request.headers.get('host')
+  if (!host || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return new Response(null, { status: 403 })
   if (process.env.VERCEL || !['localhost','127.0.0.1'].includes(url.hostname) ||
-      request.headers.get('origin') !== url.origin) {
+      request.headers.get('origin') !== url.protocol + '//' + host) {
     return NextResponse.json({message:'The briefing runs on the local workstation.'},{status:403})
   }
   const body = await request.json().catch(() => null)
