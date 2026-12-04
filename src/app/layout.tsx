@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google'
 import './styles.css'
-import './night.css'
+import './ticketing.css'
 
 const display = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--display-font' })
 const body = Inter({ subsets: ['latin'], variable: '--body-font' })

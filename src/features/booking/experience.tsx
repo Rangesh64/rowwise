@@ -5,7 +5,7 @@ import {MapViewport} from './map-viewport'
 import {sightline,gateFor} from '../venue/sightline'
 import {motion} from 'motion/react'
 import {useReducedMotion} from '../../lib/use-reduced-motion'
-import {Columns2,Keyboard,MapPin,RotateCcw,DoorOpen,Utensils,ShoppingBag,Accessibility} from 'lucide-react'
+import {Columns2,Keyboard,MapPin,RotateCcw,DoorOpen,Utensils,ShoppingBag,Accessibility,Heart,X} from 'lucide-react'
 import Link from 'next/link'
 import {Header} from '../matchday/header'
 import dynamic from 'next/dynamic'
@@ -15,10 +15,11 @@ import { layoutFor } from '../venue/layout'
 import { events, eventVenue, eventTime, formatPrice, type Event } from '../discovery/catalog'
 import { supabase } from '../../lib/supabase'
 import { confirmHold, guestPass, holdSeats, releaseHold, snapshot, subscribe } from './gateway'
-import { bestGroup, countdown, isAvailable, type Hold, type Inventory, type Receipt } from './inventory'
+import { bestGroup, countdown, isAvailable, type Availability, type Hold, type Inventory, type Receipt } from './inventory'
 
 const Stadium = dynamic(() => import('../venue/stadium'), { ssr: false, loading: () => <div className="stadium-canvas scene-error">Loading the stadium…</div> })
 
+type SeatAlert = {seat:Seat;booked:boolean}
 
 export function BookingExperience({startingSeat, event = events[4]}: {startingSeat?: string; event?: Event}) {
   const layout = useMemo(()=>layoutFor(event),[event])
@@ -48,13 +49,30 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   const [lighting,setLighting]=useState(false)
   const [amenity,setAmenity]=useState('')
   const [compare,setCompare]=useState<Seat>()
-  const [expanded,setExpanded]=useState(false)
+  const [hovered,setHovered]=useState<Seat>()
+  const [wishlist,setWishlist]=useState<string[]>([])
+  const [alerts,setAlerts]=useState<SeatAlert[]>([])
+  const [reveal,setReveal]=useState<{id:string}>()
+  const wishlistKey = 'rowwise.wishlist.'+event.slug
+  const observed = useRef(new Map<string,'held'|'available'|'booked'|'locked'>())
+  const details = useRef<HTMLElement>(null)
   useEffect(()=>{
     const query = new URLSearchParams(location.search)
     const view = query.get('view')
     if (view === '3d' || view === '360') setMode(view === '3d' ? 'venue' : 'seat')
-    if (query.has('finder')) setExpanded(true)
+    if (query.has('finder')) document.getElementById('finder')?.scrollIntoView({block:'start'})
   },[])
+  useEffect(()=>{
+    function readWishlist() {
+      try {
+        const saved:unknown = JSON.parse(localStorage.getItem(wishlistKey) ?? '[]')
+        if (Array.isArray(saved)) setWishlist([...new Set(saved.filter((id):id is string=>typeof id==='string' && seatById.has(id)))])
+      } catch {}
+    }
+    readWishlist()
+    window.addEventListener('storage',readWishlist)
+    return ()=>window.removeEventListener('storage',readWishlist)
+  },[wishlistKey,seatById])
   const [hold, setHold] = useState<Hold>()
   const [restored, setRestored] = useState(false)
   const [receipt, setReceipt] = useState<Receipt>()
@@ -68,7 +86,7 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   const acceptPromotion = useCallback((next:Hold)=>{
     const place=seatById.get(next.seats[0])
     if(!place)return
-    setHold(next);setPicks(next.seats);setFocus(place);setSection(place.section);setExpanded(true);setPromoted(next.id)
+    setHold(next);setPicks(next.seats);setFocus(place);setSection(place.section);setPromoted(next.id)
   },[seatById])
   const version = useRef(0)
   const skew = useRef(0)
@@ -145,14 +163,22 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
 
   useEffect(() => {
     void refresh()
-    const stop = subscribe(refresh)
+    const pushSeat = (seat:Availability) => {
+      if (!seatById.has(seat.id)) return
+      if (!availability.current[seat.id]) {void refresh();return}
+      version.current++
+      availability.current = {...availability.current,[seat.id]:seat}
+      setInventory(availability.current)
+      setNow(Date.now() + skew.current)
+    }
+    const stop = subscribe(refresh,event.slug,pushSeat)
     const reconnect = () => { if (!document.hidden) void refresh() }
     document.addEventListener('visibilitychange', reconnect)
     window.addEventListener('online', reconnect)
     const heartbeat = window.setInterval(refresh, 12000)
     const timer = window.setInterval(() => setNow(Date.now() + skew.current), 1000)
     return () => { version.current++; document.removeEventListener('visibilitychange', reconnect); window.removeEventListener('online', reconnect); stop(); clearInterval(heartbeat); clearInterval(timer) }
-  }, [refresh])
+  }, [refresh,event.slug,seatById])
 
   const remaining = hold ? Date.parse(hold.expiresAt) - now : 0
   useEffect(() => {
@@ -166,6 +192,32 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   const selectedSection = sections.find(item => item.code === section)!
   const activeSeats = seats.filter(seat => seat.section === section)
   const status = (id: string) => inventory[id]?.locked ? 'locked' : inventory[id]?.booked ? 'booked' : isAvailable(inventory, id, now) ? 'available' : 'held'
+  const holdTime = (id:string) => status(id)==='held' && !hold?.seats.includes(id)
+    ? countdown(Date.parse(inventory[id].held_until!) - now) : undefined
+  const hoverTime = hovered && holdTime(hovered.id)
+  useEffect(()=>{
+    if (!ready) return
+    const tracked = new Set([...wishlist,focus.id,...(hovered ? [hovered.id] : [])])
+    const currently = new Map<string,ReturnType<typeof status>>()
+    const updates:SeatAlert[] = []
+    for (const id of tracked) {
+      const state = status(id)
+      currently.set(id,state==='held' && hold?.seats.includes(id) ? 'available' : state)
+      const prior = observed.current.get(id)
+      const seat = seatById.get(id)
+      if (seat && prior==='held' && (state==='available'||state==='booked') && !hold?.seats.includes(id)) {
+        updates.push({seat,booked:state==='booked'})
+      }
+    }
+    observed.current = currently
+    if (updates.length) setAlerts(previous=>[...previous.filter(alert=>!updates.some(update=>update.seat.id===alert.seat.id)),...updates])
+  },[inventory,now,ready,wishlist,focus.id,hovered,hold,seatById])
+
+  function toggleWishlist(id:string) {
+    const next = wishlist.includes(id) ? wishlist.filter(value=>value!==id) : [...wishlist,id]
+    setWishlist(next)
+    try {localStorage.setItem(wishlistKey,JSON.stringify(next))} catch {}
+  }
   const focusStatus = status(focus.id)
   const picked = picks.map(id => seatById.get(id)!)
   const total = picked.reduce((sum, seat) => sum + seat.price, 0)
@@ -187,12 +239,31 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   }
   const selectSeat = (seat: Seat) => {
     choose(seat)
-    if (status(seat.id) === 'held') setExpanded(true)
+    if (status(seat.id) === 'held' && window.matchMedia('(max-width: 768px)').matches) {
+      details.current?.scrollIntoView({block:'start',behavior:reduceMotion?'instant':'smooth'})
+    }
     if (ready && !hold && !busy && isAvailable(inventory,seat.id,now)) {
       setPicks(ids => ids.includes(seat.id) ? ids.filter(id => id !== seat.id) : ids.length < 8 ? [...ids,seat.id] : ids)
     }
   }
   const focusedView = sightline(focus,layout,lighting)
+  const activeAlert = alerts[0]
+  const replacement = activeAlert?.booked ? bestGroup(inventory,1,activeAlert.seat,now,seats,preferences)[0] : activeAlert?.seat
+  const canJump = replacement && ready && !hold && !busy && isAvailable(inventory,replacement.id,now)
+  function jumpTo(seat:Seat,replaceId?:string) {
+    choose(seat)
+    setReveal({id:seat.id})
+    setPicks(previous=>{
+      const available = previous.filter(id=>id!==replaceId && isAvailable(inventory,id,now))
+      if (available.includes(seat.id)) return available
+      return available.length < 8 ? [...available,seat.id] : [seat.id]
+    })
+    setAlerts(previous=>previous.slice(1))
+    window.requestAnimationFrame(()=>{
+      if (mode==='map') document.getElementById('seat-'+seat.id)?.focus({preventScroll:true})
+      document.querySelector(mode==='map'?'.seat-map':'.scene')?.scrollIntoView({block:'start',behavior:reduceMotion?'instant':'smooth'})
+    })
+  }
   function moveSeat(event: KeyboardEvent<HTMLButtonElement>, seat: Seat) {
     const movement: Record<string, [number, number]> = {
       ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
@@ -263,7 +334,7 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
       if(e.key.toLowerCase()==='f' && ready && !busy && !hold){e.preventDefault();suggest(bestGroup(inventory,groupSize,focus,now,seats,preferences))}
       if(e.key.toLowerCase()==='v'&&!e.defaultPrevented){e.preventDefault();preview()}
       if(e.key==='?'){setShortcuts(value=>!value)}
-      if(e.key==='Escape'){setShortcuts(false);setMode('map');setCompare(undefined);setExpanded(false)}
+      if(e.key==='Escape'){setShortcuts(false);setMode('map');setCompare(undefined);setHovered(undefined)}
     }}>
       <Header/>
       <div className="event">
@@ -273,12 +344,12 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
 
       <div className="workspace">
         <div className="venue-column">
-          <div className="view-bar" aria-label="Seat viewport">{(['map','venue','seat'] as const).map((key,i)=><button key={key} type="button" aria-pressed={mode===key} onClick={()=>setMode(key)}>{mode===key && !reduceMotion && <motion.span className="active-pill" layoutId="venue-view" transition={{type:'spring',stiffness:430,damping:34}}/>}<span>{['2D Map','3D Venue','360° View'][i]}</span></button>)}<button aria-label="Reset view" onClick={()=>setResetKey(n=>n+1)}><RotateCcw size={16}/></button></div>
+          <div className="view-bar" aria-label="Seat viewport">{(['map','venue','seat'] as const).map((key,i)=><button key={key} type="button" aria-pressed={mode===key} onClick={()=>{setMode(key);setHovered(undefined);setReveal(undefined)}}>{mode===key && !reduceMotion && <motion.span className="active-pill" layoutId="venue-view" transition={{type:'spring',stiffness:430,damping:34}}/>}<span>{['2D Map','3D Venue','360° View'][i]}</span></button>)}<button aria-label="Reset view" onClick={()=>{setReveal(undefined);setResetKey(n=>n+1)}}><RotateCcw size={16}/></button></div>
           {mode!=='map' && <>
           <section className="scene" aria-label="Interactive 3D stadium" ref={scene}>
-            <Stadium venueSlug={venue.slug} lighting={lighting} layout={layout} resetKey={resetKey} selected={focus} picks={picks} viewpoint={viewpoint} seatStatus={status} onPick={selectSeat} />
+            <Stadium venueSlug={venue.slug} lighting={lighting} layout={layout} resetKey={resetKey} selected={focus} picks={picks} viewpoint={viewpoint} seatStatus={status} onPick={selectSeat} onHover={setHovered} holdTime={holdTime} wishlist={wishlist} reveal={reveal}/>
           </section>
-          {outdoor && lightSwitch}
+          {outdoor && <div className="viewport-lighting">{lightSwitch}</div>}
           {viewpoint && <dl className="metrics">{Object.entries(sightline(focus,layout,lighting)).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}</>}
           <p className="simulation-note">Illustrative layout, not an official venue seat map. All events and payments are demonstrations.</p>
           {mode==='map' && <section className="seat-map" aria-label="Seat map">
@@ -290,36 +361,43 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
               }}>{sections.map(item => <option key={item.code} value={item.code}>{item.code} · {item.name}</option>)}</select>
             </div>
             <div className="map-heading"><span>{layout.kind==='cinema'?'SCREEN':layout.kind==='arena'?'STAGE':'FIELD OF PLAY'}</span><span>{money(selectedSection.price)} / seat</span></div>
-            <MapViewport section={section} reset={resetKey}><div className="concourse-pins">{[{label:gateFor(section),icon:DoorOpen,where:'Section entrance'},{label:'Restrooms',icon:Accessibility,where:'Entry concourse'},{label:'Food',icon:Utensils,where:'Central concourse'},{label:'Merch',icon:ShoppingBag,where:'Far concourse'}].map(({label,icon:Icon,where})=><button key={label} onClick={()=>setAmenity(where+' · '+label+' · Section '+section)} aria-label={label}><Icon size={16}/>{label}</button>)}</div><div className="rows">
+            <MapViewport section={section} reset={resetKey} reveal={reveal}><div className="concourse-pins">{[{label:gateFor(section),icon:DoorOpen,where:'Section entrance'},{label:'Restrooms',icon:Accessibility,where:'Entry concourse'},{label:'Food',icon:Utensils,where:'Central concourse'},{label:'Merch',icon:ShoppingBag,where:'Far concourse'}].map(({label,icon:Icon,where})=><button key={label} onClick={()=>setAmenity(where+' · '+label+' · Section '+section)} aria-label={label}><Icon size={16}/>{label}</button>)}</div><div className="rows" onPointerLeave={()=>setHovered(undefined)}>
               {rowLabels.map(row => <div className="seat-row" key={row}><span>{row}</span>{activeSeats.filter(seat => seat.row === row).map(seat =>
                 <button key={seat.id} id={`seat-${seat.id}`} type="button" tabIndex={focus.id === seat.id ? 0 : -1} onKeyDown={event => moveSeat(event, seat)} className={`seat ${status(seat.id)}${picks.includes(seat.id) ? ' picked' : ''}`}
                   aria-label={`Section ${seat.section}, row ${seat.row}, seat ${seat.number}, ${status(seat.id)}`}
-                  aria-pressed={picks.includes(seat.id)} onClick={() => selectSeat(seat)}>{seat.number}</button>)}</div>)}
+                  aria-pressed={picks.includes(seat.id)} onPointerEnter={event=>{if(event.pointerType==='mouse')setHovered(seat)}} onClick={() => selectSeat(seat)}>{seat.number}{wishlist.includes(seat.id) && <Heart className="seat-heart" size={10} fill="currentColor" aria-hidden="true"/>}</button>)}</div>)}
             </div>
             </MapViewport>{amenity && <p role="status">{amenity} (simulated)</p>}<div className="legend"><span><i/>Available</span><span><i/>Held</span><span><i/>Booked</span><span><i/>Selected</span><span><i/>Upcoming wave</span></div>
             <details><summary>Section amenities</summary><p>{gateFor(section)} · Restrooms at entry · Food and merchandise at concourse level (simulated)</p></details>
           </section>}
+          {hoverTime && hovered && <p className="hover-hold"><strong>Section {hovered.section}, seat {hovered.row}{hovered.number} · Held · {hoverTime} left</strong><span>Releases automatically in {hoverTime} if not booked.</span></p>}
           <div className="utility-dock">
             <button aria-pressed={!!compare} onClick={()=>setCompare(compare?undefined:focus)}><Columns2/><span>{compare?'Close comparison':'Compare 2 seats'}<small>{compare?'Choose your second seat':'Compare views and prices'}</small></span></button>
-            <Link href={`/event/${event.slug}/plan?seat=${encodeURIComponent(focus.id)}`}><MapPin/><span>Travel & dining<small>Plan from your entry gate</small></span></Link>
+            <Link href={`/event/${event.slug}/plan?seat=${encodeURIComponent(focus.id)}`}><MapPin/><span>Plan My Night<small>Travel and dining from your entry gate</small></span></Link>
             <button aria-expanded={shortcuts} onClick={()=>setShortcuts(!shortcuts)}><Keyboard/><span>Keyboard shortcuts<small>Press ? for keys</small></span></button>
           </div>
           {shortcuts&&<p className="key-guide">Arrow keys move between seats. Enter selects, V previews and F finds a group. Escape closes the preview.</p>}
           {compare && <section className="compare-panel"><h2>Compare seats</h2><p>Choose a second seat on the map.</p>{outdoor && lightSwitch}<div className="comparison">{[compare,focus].map((seat,i)=><article key={i}><strong>{seat.section} / {seat.row}{seat.number}</strong><div className="mini-scene"><Stadium selected={seat} picks={[]} viewpoint layout={layout} venueSlug={venue.slug} lighting={lighting} onPick={()=>{}} seatStatus={status}/></div>{Object.entries(sightline(seat,layout,lighting)).map(([k,v])=><p key={k}>{k} · {v}</p>)}</article>)}</div></section>}
         </div>
 
-        <motion.aside layout={reduceMotion?false:'position'} transition={{type:'spring',stiffness:360,damping:34}} className={'booking '+(expanded?'expanded':'')} aria-label="Booking details">
-          <button className="dock-toggle" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded}>{expanded?'Hide details':'Seat details & filters'} · {focus.section} / {focus.row}{focus.number}</button>
+        <aside ref={details} className="booking" aria-label="Booking details">
           <div className="booking-top">
             <p className="eyebrow">SECTION {focus.section} / {selectedSection.name}</p>
             <div className="seat-title"><h2>Seat {focus.row}{focus.number}</h2><strong>{money(focus.price)}</strong></div>
             <p className="seat-state" data-status={focusStatus}>{focusStatus === 'held' ? (hold?.seats.includes(focus.id) ? 'Held for you' : `Held · ${countdown(Date.parse(inventory[focus.id].held_until!) - now)} left`) : focusStatus === 'locked' ? 'Upcoming release' : focusStatus === 'booked' ? 'Booked' : ready ? 'Available' : 'Checking availability…'}</p>
+            {holdTime(focus.id) && <p className="hold-release">Releases automatically in {holdTime(focus.id)} if not booked.</p>}
+            {(holdTime(focus.id) || wishlist.includes(focus.id)) && <button className="outline wishlist-toggle" type="button" aria-pressed={wishlist.includes(focus.id)} onClick={()=>toggleWishlist(focus.id)}><Heart size={17} fill={wishlist.includes(focus.id)?'currentColor':'none'}/>{wishlist.includes(focus.id)?'Remove from Wishlist':'Add to Wishlist'}</button>}
             <div className="seat-insights"><span>{focusedView['View quality']}</span><span>{focusedView['Light and glare']}</span></div>
             <button className="outline" type="button" onClick={add} disabled={!ready || (focusStatus !== 'available' && !picks.includes(focus.id)) || Boolean(hold) || busy || (picks.length >= 8 && !picks.includes(focus.id))}>{picks.includes(focus.id) ? 'Remove from selection' : 'Add this seat'}</button>
             {(focusStatus !== 'available' || conflict) && !hold && <p className="alternative">{alternatives.length ? alternatives.map(group=><button key={group[0].id} className="outline" disabled={!ready||busy} onClick={()=>suggest(group)}>Try section {group[0].section} · {group.map(s=>s.row+s.number).join(', ')}</button>) : 'No matching seats are available.'}</p>}
           </div>
           {ready && <SeatQueue seat={focus} seats={seatById} inventory={inventory} now={now} hold={hold} eventId={event.slug} onPromotion={acceptPromotion}/>}
-          <div className="group">
+          {wishlist.length>0 && <section className="wishlist" aria-label="Wishlisted seats"><h3>Wishlisted seats</h3><ul>{wishlist.map(id=>{
+            const seat = seatById.get(id)!
+            const time = holdTime(id)
+            return <li key={id}><button type="button" className="wishlist-seat" onClick={()=>{choose(seat);setReveal({id})}}>{seat.section} / {seat.row}{seat.number} · {!ready?'Checking':time?time+' left':status(id)==='held'?'Held for you':status(id)==='booked'?'Booked':status(id)==='locked'?'Upcoming':'Available'}</button><button type="button" className="icon-button" aria-label={`Remove section ${seat.section} seat ${seat.row}${seat.number} from wishlist`} onClick={()=>toggleWishlist(id)}><X size={15}/></button></li>
+          })}</ul></section>}
+          <div className="group" id="finder">
             <div><h3>Sit together</h3><p>Find adjacent seats near this spot.</p></div>
             <div className="group-actions"><div className="seat-counts" role="group" aria-label="Group size">{[1,2,3,4,5,6,7,8].map(count => <button key={count} type="button" aria-label={count + (count === 1 ? ' seat' : ' seats')} aria-pressed={groupSize===count} onClick={()=>setGroupSize(count)}>{count}</button>)}</div>
             <button className="outline" type="button" disabled={!ready || Boolean(hold) || busy} onClick={() => suggest(bestGroup(inventory, groupSize, focus, now, seats, preferences))}>Find best seats</button></div>
@@ -338,8 +416,14 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
             {notice && <p className="notice" role="status">{notice}</p>}
             <p className="checkout-note">Demo checkout · no payment is collected</p>
           </div>
-        </motion.aside>
+        </aside>
       </div>
+      {picks.length>0 && !hold && <div className="mobile-hold" aria-label="Selection actions"><strong>{picks.length} {picks.length===1?'seat':'seats'} · {money(total)}</strong><button className="primary" disabled={!ready||!restored||conflict||busy} onClick={reserve}>{busy?'Holding…':'Hold for 5m'}</button></div>}
+      {activeAlert && <motion.section key={activeAlert.seat.id+String(activeAlert.booked)} className="seat-alert" initial={reduceMotion?false:{opacity:0,y:-8}} animate={{opacity:1,y:0}}>
+        <div role="status"><strong>{activeAlert.booked?`Sorry, section ${activeAlert.seat.section}, seat ${activeAlert.seat.row}${activeAlert.seat.number} was just booked by someone else.`:`Good news! Section ${activeAlert.seat.section}, seat ${activeAlert.seat.row}${activeAlert.seat.number} is now available.`}</strong>
+        {activeAlert.booked && replacement && <p>Next best seat with a similar view: section {replacement.section}, seat {replacement.row}{replacement.number} ({money(replacement.price)}).</p>}</div>
+        <div>{replacement && <button className="primary" disabled={!canJump} onClick={()=>jumpTo(replacement,activeAlert.booked?activeAlert.seat.id:undefined)}>{activeAlert.booked?'Jump to Seat':'Select Seat'}</button>}<button className="icon-button" type="button" aria-label="Dismiss seat update" onClick={()=>setAlerts(previous=>previous.slice(1))}><X size={18}/></button></div>
+      </motion.section>}
     </main>
   )
 }

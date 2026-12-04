@@ -56,15 +56,18 @@ export async function snapshot(eventId?: string): Promise<{ inventory: Inventory
   return { inventory: Object.fromEntries(data.seats.map(seat => [seat.id, seat])), now: Date.parse(data.now) }
 }
 
-export function subscribe(refresh: () => void) {
+export function subscribe(refresh: () => void, eventId?: string, onUpdate?: (seat: Availability) => void) {
   if (!supabase) {
     const onStorage = (event: StorageEvent) => { if (event.key === storageKey) refresh() }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }
   const client = supabase
-  const channel = client.channel('northline-availability')
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rowwise_inventory' }, refresh)
+  const channel = client.channel('rowwise-availability:'+ (eventId ?? 'all'))
+    .on('postgres_changes', {event:'UPDATE',schema:'public',table:'rowwise_inventory',...(eventId ? {filter:'event_id=eq.'+eventId} : {})}, payload=>{
+      if (onUpdate) onUpdate(payload.new as Availability)
+      else refresh()
+    })
     .subscribe(status => { if (status === 'SUBSCRIBED') refresh() })
   return () => { void client.removeChannel(channel) }
 }

@@ -23,9 +23,13 @@ type Props = {
   viewpoint: boolean
   seatStatus: (id: string) => Status
   onPick: (seat: Seat) => void
+  onHover?: (seat?: Seat) => void
+  holdTime?: (id: string) => string | undefined
+  wishlist?: readonly string[]
+  reveal?: {id:string}
 }
 const palette = {
-  available: '#10b981', held: '#ffb020', booked: '#2a2e3b', locked: '#555b69', selected: '#c8ff2e',
+  available: '#22c55e', held: '#d97706', booked: '#334155', locked: '#64748b', selected: '#e11d48',
 }
 
 export default function Stadium(props: Props) {
@@ -126,6 +130,7 @@ export default function Stadium(props: Props) {
     let prior: Props | undefined
     let priorLight: boolean | undefined
     let resetKey = props.resetKey
+    let revealed = props.reveal
     let inside = ''
     let moving = false
     let yaw = 0, pitch = 0
@@ -147,6 +152,16 @@ export default function Stadium(props: Props) {
       lastTime = time
       const blend = reduced ? 1 : 1 - Math.exp(-dt * 11)
       const state = live.current
+      if (state.reveal !== revealed) {
+        revealed = state.reveal
+        const targetSeat = state.selected
+        if (revealed && targetSeat && !state.viewpoint && !inside && !moving) {
+          const centre = new T.Vector3(...targetSeat.position).lerp(pivot,.55)
+          camera.position.add(centre.clone().sub(controls.target))
+          controls.target.copy(centre)
+          controls.update()
+        }
+      }
       if (prior !== state) {
         if (roof.visible !== state.viewpoint) {
           roof.visible = state.viewpoint
@@ -232,6 +247,12 @@ export default function Stadium(props: Props) {
         }
         chairs.instanceMatrix.needsUpdate = backs.instanceMatrix.needsUpdate = true
       }
+      if (hovered >= 0 && !tooltip.hidden) {
+        const seat = seats[hovered]
+        const time = state.holdTime?.(seat.id)
+        const saved = state.wishlist?.includes(seat.id) ? '♥ ' : ''
+        tooltip.textContent = `${saved}Sec ${seat.section} · Row ${seat.row} · Seat ${seat.number} · ${formatPrice(seat.price,currency)}${time ? ' · Held · '+time+' left' : ''}`
+      }
       renderer.render(scene, camera)
       if (moving || lifts.size) request()
     }
@@ -280,7 +301,7 @@ export default function Stadium(props: Props) {
       return index
     }
     function hover(index: number) {
-      if (hovered !== index) { hovered = index; prior = undefined; request() }
+      if (hovered !== index) { hovered = index; live.current.onHover?.(seats[index]); prior = undefined; request() }
       canvas.style.cursor = index < 0 ? 'grab' : 'pointer'
       tooltip.hidden = index < 0
     }

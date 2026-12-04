@@ -62,7 +62,7 @@ export function History({reference}:{reference?:string}) {
     {data && <section className="wallet-account" aria-label="Account">
       <strong><UserRound size={19}/>{data.account ? data.email ?? 'Signed in' : 'Guest'}</strong>
       {data.account ? <button className="outline" onClick={async()=>{await supabase?.auth.signOut();location.assign('/')}}>Sign out</button> :
-        <Link className="outline action" href="/login?next=%2Fbookings">Sign in with Google or Email</Link>}
+        <Link className="outline action" href="/login?next=%2Fbookings">Sign in</Link>}
     </section>}
     {error && <p role="alert">{error}</p>}
     {!error && !data && <p role="status">Loading bookings…</p>}

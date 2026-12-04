@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,type ReactNode} from 'react'
-export function MapViewport({children,section,reset}:{children:ReactNode;section:string;reset:number}){
+export function MapViewport({children,section,reset,reveal}:{children:ReactNode;section:string;reset:number;reveal?:{id:string}}){
   const box=useRef<HTMLDivElement>(null), content=useRef<HTMLDivElement>(null)
   const previousSection=useRef(section)
   useEffect(()=>{
@@ -56,7 +56,14 @@ export function MapViewport({children,section,reset}:{children:ReactNode;section
     const observer=new ResizeObserver(queue);observer.observe(host)
     host.addEventListener('pointerdown',down);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up)
     host.addEventListener('click',click,true);host.addEventListener('focusin',focus);paint()
+    const target = reveal && document.getElementById('seat-'+reveal.id)
+    if (target && host.contains(target)) {
+      const rect = target.getBoundingClientRect(), bounds = host.getBoundingClientRect()
+      x += bounds.left+bounds.width/2-rect.left-rect.width/2
+      y += bounds.top+bounds.height/2-rect.top-rect.height/2
+      paint()
+    }
     return ()=>{observer.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(momentum);host.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);host.removeEventListener('click',click,true);host.removeEventListener('focusin',focus)}
-  },[section,reset])
+  },[section,reset,reveal])
   return <div ref={box} className="map-viewport"><div ref={content} className="map-layer">{children}</div></div>
 }
