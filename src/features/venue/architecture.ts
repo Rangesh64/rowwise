@@ -175,7 +175,7 @@ function lords(model: Architecture) {
   }
 }
 
-function auditorium(model: Architecture, seats: Seat[], cinema: boolean) {
+function auditorium(model: Architecture, seats: Seat[], cinema: boolean, roof: Architecture) {
   if (cinema) {
     model.box([0, -.35, 5], [37, .5, 38], '#14141b')
     for (const seat of seats.filter(s => s.number === 8)) {
@@ -194,7 +194,7 @@ function auditorium(model: Architecture, seats: Seat[], cinema: boolean) {
         model.box([side * 17.3, 8.5, z], [.58, .81, .6], '#15141c')
     }
     // An inward-facing ceiling keeps the overview open from above.
-    model.quad([-18, 12, -10], [18, 12, -10], [18, 12, 23], [-18, 12, 23], '#22202b', 'interior')
+    roof.quad([-18, 12, -10], [18, 12, -10], [18, 12, 23], [-18, 12, 23], '#22202b', 'interior')
     model.quad([18, 0, 23], [18, 12, 23], [-18, 12, 23], [-18, 0, 23], '#34303b', 'interior')
     for (const seat of seats) {
       const [x, y, z] = seat.position
@@ -236,8 +236,8 @@ function auditorium(model: Architecture, seats: Seat[], cinema: boolean) {
         return p
       }
       const inner = node(a, 9, 20), outer = node(a, 53, 26)
-      model.quad(outer, node(b, 53, 26), node(b, 9, 20), inner, rib % 2 ? '#604d43' : '#736054', 'interior')
-      model.beam(outer, inner, .18, '#ac8f6a')
+      roof.quad(outer, node(b, 53, 26), node(b, 9, 20), inner, rib % 2 ? '#604d43' : '#736054', 'interior')
+      roof.beam(outer, inner, .18, '#ac8f6a')
       model.beam(node(a, 52, 14), node(b, 52, 14), .23, '#d59753', 'light')
       if (Math.sin(a) < -.1) {
         model.quad(node(a, 52, 0), node(b, 52, 0), node(b, 52, 22), node(a, 52, 22), '#41424a')
@@ -248,6 +248,8 @@ function auditorium(model: Architecture, seats: Seat[], cinema: boolean) {
 
 export function addArchitecture(scene: T.Scene, kind: VenueLayout['kind'], venue: string, seats: Seat[]) {
   const model = new Architecture()
+  const roof = new Architecture()
+  const overhead = new T.Group()
   if (kind === 'football' || kind === 'cricket') {
     const cricket = kind === 'cricket'
     model.part(new T.CylinderGeometry(1, 1.02, 1.2, 80).scale(cricket ? 104 : 63, 1, cricket ? 110 : 83).translate(0, venue === 'lords' ? -2.2 : -.8, 0), '#48564f')
@@ -259,8 +261,11 @@ export function addArchitecture(scene: T.Scene, kind: VenueLayout['kind'], venue
     if (venue === 'lords') fieldGroup.rotation.z = Math.atan2(2.46, 136)
     scene.add(fieldGroup)
     if (venue === 'lords') lords(model)
-    else if (cricket) canopy(model)
+    else if (cricket) canopy(roof)
     floodlights(model, cricket)
-  } else auditorium(model, seats, kind === 'cinema')
+  } else auditorium(model, seats, kind === 'cinema', roof)
   model.finish(scene)
+  roof.finish(overhead)
+  scene.add(overhead)
+  return overhead
 }

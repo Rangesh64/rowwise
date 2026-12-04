@@ -24,7 +24,7 @@ type Props = {
   onPick: (seat: Seat) => void
 }
 const palette = {
-  available: '#71a493', held: '#efaa60', booked: '#414a53', locked: '#706c7c', selected: '#deff6d',
+  available: '#10b981', held: '#ffb020', booked: '#2a2e3b', locked: '#555b69', selected: '#c8ff2e',
 }
 
 export default function Stadium(props: Props) {
@@ -60,7 +60,13 @@ export default function Stadium(props: Props) {
     renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.needsUpdate = true
     const lights = addLighting(scene, kind)
-    addArchitecture(scene, kind, venue, seats)
+    const roof = addArchitecture(scene, kind, venue, seats)
+    const tooltip = document.createElement('div')
+    tooltip.className = 'venue-tooltip'
+    tooltip.style.cssText = 'position:absolute;z-index:3;pointer-events:none;padding:8px 12px;border:1px solid #ffffff32;border-radius:8px;background:#07080ce8;color:white;font:600 12px monospace;max-width:calc(100% - 16px)'
+    tooltip.hidden = true
+    element.appendChild(tooltip)
+    let hovered = -1
     const projection = kind === 'cinema' ? addProjection(scene) : undefined
     const cinema = kind === 'cinema'
     const material = new T.MeshStandardMaterial({ roughness: .76 })
@@ -98,7 +104,7 @@ export default function Stadium(props: Props) {
     const heights = new Float32Array(seats.length)
     const statuses: (keyof typeof palette)[] = []
     const colors = Object.fromEntries(Object.entries(palette).map(([key, color]) => [key, new T.Color(color)]))
-    const available = new T.Color(cinema ? '#843f49' : kind === 'arena' ? '#687191' : '#60a68c')
+    const available = new T.Color(palette.available)
     const dummy = new T.Object3D()
     const updateChair = (i: number, height: number) => {
       const seat = seats[i], { angle, backX, backZ } = positions[i]
@@ -140,11 +146,15 @@ export default function Stadium(props: Props) {
       const blend = reduced ? 1 : 1 - Math.exp(-dt * 11)
       const state = live.current
       if (prior !== state) {
+        if (roof.visible !== state.viewpoint) {
+          roof.visible = state.viewpoint
+          renderer.shadowMap.needsUpdate = true
+        }
         let recolor = false
         const selected = new Set(state.picks)
         if (state.selected) selected.add(state.selected.id)
         seats.forEach((seat, i) => {
-          const status = selected.has(seat.id) ? 'selected' : state.seatStatus(seat.id)
+          const status = selected.has(seat.id) || i === hovered ? 'selected' : state.seatStatus(seat.id)
           if (statuses[i] !== status) {
             statuses[i] = status
             const tint = status === 'available' ? available : colors[status]
@@ -242,20 +252,55 @@ export default function Stadium(props: Props) {
     visibility.observe(element)
     document.addEventListener('visibilitychange', request)
     const active = new Set<number>()
-    let press: { id: number; x: number; y: number } | undefined
+    let press: { id: number; x: number; y: number; at: number } | undefined
     let look: typeof press
     const ray = new T.Raycaster()
     const pointer = new T.Vector2()
+    const projected = new T.Vector3()
+    function pick(event: PointerEvent) {
+      const bounds = canvas.getBoundingClientRect()
+      const x = event.clientX - bounds.left, y = event.clientY - bounds.top
+      pointer.set(x / bounds.width * 2 - 1, 1 - y / bounds.height * 2)
+      ray.setFromCamera(pointer, camera)
+      const direct = ray.intersectObjects([chairs, backs], false)[0]?.instanceId
+      if (direct !== undefined) return direct
+      let nearest = event.pointerType === 'touch' ? 30 : 24
+      let index = -1
+      seats.forEach((seat, i) => {
+        projected.fromArray(seat.position).project(camera)
+        if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) return
+        const distance = Math.hypot((projected.x + 1) * bounds.width / 2 - x, (1 - projected.y) * bounds.height / 2 - y)
+        if (distance < nearest) { nearest = distance; index = i }
+      })
+      return index
+    }
+    function hover(index: number) {
+      if (hovered !== index) { hovered = index; prior = undefined; request() }
+      canvas.style.cursor = index < 0 ? 'grab' : 'pointer'
+      tooltip.hidden = index < 0
+    }
+    const clearHover = () => hover(-1)
     const down = (event: PointerEvent) => {
       active.add(event.pointerId)
-      press = active.size === 1 && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined
+      clearHover()
+      press = active.size === 1 && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp } : undefined
       if (inside && press) {
         look = { ...press }
         canvas.setPointerCapture(event.pointerId)
       } else look = undefined
     }
     const move = (event: PointerEvent) => {
-      if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 6) press = undefined
+      if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 9) press = undefined
+      if (!active.size && !inside && !moving && event.pointerType === 'mouse') {
+        const index = pick(event)
+        hover(index)
+        if (index >= 0) {
+          const seat = seats[index]
+          tooltip.textContent = `Sec ${seat.section} · Row ${seat.row} · Seat ${seat.number} · ${seat.price.toLocaleString()}`
+          tooltip.style.left = Math.min(canvas.clientWidth - tooltip.offsetWidth - 8, Math.max(8, event.offsetX + 12)) + 'px'
+          tooltip.style.top = Math.max(8, event.offsetY - 42) + 'px'
+        }
+      }
       if (look?.id !== event.pointerId) return
       yaw -= (event.clientX - look.x) * .005
       pitch = T.MathUtils.clamp(pitch + (event.clientY - look.y) * .005, -1.45, 1.45)
@@ -265,19 +310,17 @@ export default function Stadium(props: Props) {
     }
     const cancel = (event: PointerEvent) => { active.delete(event.pointerId); press = undefined; look = undefined }
     const up = (event: PointerEvent) => {
-      const tap = press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 6
+      const tap = press?.id === event.pointerId && event.timeStamp - press.at < 400 && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 9
       cancel(event)
       if (!tap || inside || moving) return
-      const bounds = canvas.getBoundingClientRect()
-      pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (event.clientY - bounds.top) / bounds.height * 2)
-      ray.setFromCamera(pointer, camera)
-      const hit = ray.intersectObjects([chairs, backs])[0]
-      if (hit?.instanceId !== undefined) live.current.onPick(seats[hit.instanceId])
+      const index = pick(event)
+      if (index >= 0) live.current.onPick(seats[index])
     }
     canvas.addEventListener('pointerdown', down)
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerup', up)
     canvas.addEventListener('pointercancel', cancel)
+    canvas.addEventListener('pointerleave', clearHover)
     request()
     return () => {
       disposed = true
@@ -303,6 +346,7 @@ export default function Stadium(props: Props) {
       renderer.dispose()
       renderer.forceContextLoss()
       canvas.remove()
+      tooltip.remove()
     }
   }, [props.layout, props.venueSlug])
 
