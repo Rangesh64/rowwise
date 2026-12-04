@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { bowl, type Seat } from './geometry'
+import { bowl, cricketBowl, type Seat } from './geometry'
 import type { VenueLayout } from './layout'
+
+import { towerPositions } from './sightline'
 
 type Point = [number, number, number]
 type Surface = 'stone' | 'light' | 'interior'
@@ -40,7 +42,7 @@ class Architecture {
     this.part(geometry, color, surface)
   }
 
-  finish(scene: T.Scene) {
+  finish(scene: T.Object3D) {
     for (const [kind, pieces] of Object.entries(this.groups)) {
       if (!pieces.length) continue
       const merged = mergeGeometries(pieces)!
@@ -48,7 +50,9 @@ class Architecture {
       const mat = kind === 'light'
         ? new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
         : new T.MeshStandardMaterial({ vertexColors: true, roughness: .83, side: kind === 'interior' ? T.FrontSide : T.DoubleSide })
-      scene.add(new T.Mesh(merged, mat))
+      const mesh = new T.Mesh(merged, mat)
+      mesh.castShadow = mesh.receiveShadow = kind !== 'light'
+      scene.add(mesh)
     }
   }
 }
@@ -59,21 +63,23 @@ function oval(angle: number, x: number, y: number, z: number): Point {
 }
 
 function terraces(model: Architecture, cricket: boolean) {
-  const position = cricket
-    ? (a: number, r: number) => oval(a, 41 + r * 1.65, .9 + r * .75, 48 + r * 1.65)
-    : bowl
+  const position = cricket ? cricketBowl : bowl
   for (let stand = 0; stand < 8; stand++) {
     for (let segment = 0; segment < 16; segment++) {
       const a = (stand - .47 + .94 * segment / 16) * Math.PI / 4
       const b = a + .94 * Math.PI / 64
-      for (let row = 0; row < 8; row++) {
-        const near = position(a, row - .5), far = position(a, row + .5)
-        const nearB = position(b, row - .5), farB = position(b, row + .5)
-        const height = position(a, row)[1] - .33
+      const steps = cricket ? 24 : 16
+      const rowsPerStep = 8 / steps
+      for (let step = 0; step < steps; step++) {
+        const row = -.5 + (step + .5) * rowsPerStep
+        const near = position(a, row - rowsPerStep / 2), far = position(a, row + rowsPerStep / 2)
+        const nearB = position(b, row - rowsPerStep / 2), farB = position(b, row + rowsPerStep / 2)
+        const height = position(a, row)[1] - .35
         near[1] = nearB[1] = far[1] = farB[1] = height
-        model.quad(near, nearB, farB, far, '#9a9a89')
-        model.quad(near, [near[0], height - .75, near[2]], [nearB[0], height - .75, nearB[2]], nearB, '#55635e')
-        if (row === 7) {
+        model.quad(near, nearB, farB, far, step % 3 ? '#878a83' : '#adb2a5')
+        const priorHeight = position(a, row - rowsPerStep)[1] - .35
+        model.quad(near, [near[0], priorHeight, near[2]], [nearB[0], priorHeight, nearB[2]], nearB, cricket ? (step < 12 ? '#a43736' : '#374967') : '#45655e')
+        if (step === steps - 1) {
           model.quad(far, farB, [farB[0], 0, farB[2]], [far[0], 0, far[2]], '#637369')
         }
       }
@@ -85,34 +91,44 @@ function field(model: Architecture, cricket: boolean) {
   const line = (x: number, z: number, width: number, length: number) =>
     model.box([x, .16, z], [width, .025, length], '#f2edcf')
   if (cricket) {
-    model.part(new T.CylinderGeometry(39, 39, .18, 96).scale(1, 1, 1.18), '#60975b')
-    model.box([0, .14, 0], [3.8, .09, 21], '#c6ae7c')
-    for (const sign of [-1, 1]) {
-      line(0, sign * 8.2, 4.6, .12)
-      for (const x of [-.3, 0, .3]) model.box([x, .64, sign * 9.2], [.1, .9, .1], '#fff1d8')
+    model.part(new T.CylinderGeometry(68, 68, .18, 96).scale(1, 1, 1.072), '#60975b')
+    for (let z = -64; z < 66; z += 8) {
+      const halfWidth = 67 * Math.sqrt(1 - (Math.max(Math.abs(z), Math.abs(z + 4)) / 73) ** 2)
+      model.box([0, .096, z + 2], [halfWidth * 2, .008, 4], '#6ca265')
     }
-    model.part(new T.RingGeometry(37.5, 37.73, 100).rotateX(-Math.PI / 2).scale(1, 1, 1.18).translate(0, .15, 0), '#f3ebbd')
-  } else {
-    for (let i = 0; i < 10; i++) model.box([0, 0, -41.4 + i * 9.2], [59, .20, 9.2], i % 2 ? '#579151' : '#639d5d')
-    line(0, 0, 54, .19)
-    model.part(new T.RingGeometry(6.8, 7, 64).rotateX(-Math.PI / 2).translate(0, .17, 0), '#f2edcf')
+    model.box([0, .14, 0], [3.05, .09, 20.12], '#c6ae7c')
     for (const sign of [-1, 1]) {
-      line(sign * 27, 0, .19, 86)
-      line(0, sign * 43, 54, .19)
-      line(0, sign * 31, 31, .19)
-      line(0, sign * 38, 13, .19)
+      line(0, sign * 8.84, 4.6, .12)
+      for (const x of [-.095, 0, .095]) model.box([x, .52, sign * 10.06], [.045, .71, .045], '#fff1d8')
+    }
+    model.part(new T.RingGeometry(64.8, 65, 128).rotateX(-Math.PI / 2).scale(1, 1, 1.072).translate(0, .15, 0), '#f3ebbd')
+    for (const side of [-1, 1]) model.box([0, 3.4, side * 72], [12, 6.8, .38], '#edece1')
+    for (let segment = 0; segment < 96; segment++) {
+      const a = segment * tau / 96, b = a + tau / 96 - .004
+      const near = oval(a, 67.3, .3, 72.1), far = oval(b, 67.3, .3, 72.1)
+      model.quad(near, far, [far[0], 1.2, far[2]], [near[0], 1.2, near[2]], segment % 8 < 4 ? '#304778' : '#b34b4d')
+    }
+  } else {
+    for (let i = 0; i < 10; i++) model.box([0, 0, -49.5 + i * 11], [74, .20, 11], i % 2 ? '#579151' : '#639d5d')
+    line(0, 0, 68, .19)
+    model.part(new T.RingGeometry(9.05, 9.25, 64).rotateX(-Math.PI / 2).translate(0, .17, 0), '#f2edcf')
+    for (const sign of [-1, 1]) {
+      line(sign * 34, 0, .19, 105)
+      line(0, sign * 52.5, 68, .19)
+      line(0, sign * 36, 40.32, .19)
+      line(0, sign * 47, 18.32, .19)
       for (const side of [-1, 1]) {
-        line(side * 15.5, sign * 37, .19, 12)
-        line(side * 6.5, sign * 40.5, .19, 5)
-        model.box([side * 3.6, 1.05, sign * 43.2], [.16, 2.1, .16], '#f9f1d7')
+        line(side * 20.16, sign * 44.25, .19, 16.5)
+        line(side * 9.16, sign * 49.75, .19, 5.5)
+        model.box([side * 3.66, 1.22, sign * 52.6], [.12, 2.44, .12], '#f9f1d7')
       }
-      model.box([0, 2.1, sign * 43.2], [7.36, .16, .16], '#f9f1d7')
+      model.box([0, 2.44, sign * 52.6], [7.44, .12, .12], '#f9f1d7')
     }
   }
 }
 
-function floodlights(model: Architecture, height: number) {
-  for (const x of [-45, 45]) for (const z of [-48, 48]) {
+function floodlights(model: Architecture, cricket: boolean) {
+  for (const [x, height, z] of towerPositions(cricket ? 'cricket' : 'football')) {
     const side = Math.sign(z)
     for (const offset of [-.8, .8]) model.beam([x + offset, 0, z], [x + offset, height, z], .22, '#a5aea4')
     for (let y = 1; y < height - 2; y += 3) {
@@ -129,61 +145,78 @@ function floodlights(model: Architecture, height: number) {
 function canopy(model: Architecture) {
   for (let bay = 0; bay < 32; bay++) {
     const a = tau * bay / 32, b = tau * (bay + 1) / 32, mid = (a + b) / 2
-    const peak = oval(mid, 57, 14.5, 64), left = oval(a + .003, 56, 9, 63), right = oval(b - .003, 56, 9, 63)
-    const lipL = oval(a + .003, 49.8, 10.4, 57), lipR = oval(b - .003, 49.8, 10.4, 57)
+    const peak = oval(mid, 101, 33, 106), left = oval(a + .003, 100, 28, 105), right = oval(b - .003, 100, 28, 105)
+    const lipL = oval(a + .003, 85, 29, 90), lipR = oval(b - .003, 85, 29, 90)
     model.quad(left, lipL, lipR, peak, '#f4efdc')
     model.quad(peak, lipR, right, right, '#d7d9ca')
-    model.beam(oval(mid, 57, 0, 64), peak, .22, '#758782')
+    model.beam(oval(mid, 101, 0, 106), peak, .22, '#758782')
     model.beam(lipL, lipR, .1, '#af4434')
   }
 }
 
 function lords(model: Architecture) {
-  for (const x of [-7, 7]) model.box([x, 6.5, -63], [2.3, 13, 3.4], '#dedbd2')
+  for (const x of [-7, 7]) model.box([x, 15, -104], [2.3, 30, 3.4], '#dedbd2')
   const pod = (width: number, height: number, depth: number, y: number, z: number, color: string) =>
     model.part(new T.SphereGeometry(1, 36, 16).scale(width, height, depth).translate(0, y, z), color)
-  pod(18, 5.2, 6.2, 15, -62, '#f1f0e6')
-  pod(15.7, 2.15, 4, 15.8, -59.1, '#3f6267')
-  model.box([0, 4.9, 65], [36, 9.8, 8], '#9d4c3d')
+  pod(18, 5.2, 6.2, 33, -103, '#f1f0e6')
+  pod(15.7, 2.15, 4, 33.8, -100.1, '#3f6267')
+  model.box([0, 12.5, 105], [36, 25, 8], '#9d4c3d')
   for (const x of [-14, 0, 14]) {
-    model.box([x, 8, 64.3], [6, 13, 9], '#a15742')
-    const roof = new T.ConeGeometry(5.6, 3.3, 4).rotateY(Math.PI / 4).translate(x, 16, 64.3)
+    model.box([x, 23, 104.3], [6, 13, 9], '#a15742')
+    const roof = new T.ConeGeometry(5.6, 3.3, 4).rotateY(Math.PI / 4).translate(x, 31, 104.3)
     model.part(roof, '#4b5456')
   }
-  for (const y of [3.4, 7.6, 10.5]) {
-    model.box([0, y, 60], [36.8, .38, 2.4], '#e9dfc7')
+  for (const y of [16.4, 20.6, 23.5]) {
+    model.box([0, y, 100], [36.8, .38, 2.4], '#e9dfc7')
     for (let x = -17; x <= 17; x += 2) {
-      model.box([x, y + .98, 60.4], [.19, 1.9, .22], '#e9dfc7')
-      model.box([x + .8, y + .9, 60.8], [1.2, 1.45, .18], '#394f4c')
+      model.box([x, y + .98, 100.4], [.19, 1.9, .22], '#e9dfc7')
+      model.box([x + .8, y + .9, 100.8], [1.2, 1.45, .18], '#394f4c')
     }
   }
 }
 
 function auditorium(model: Architecture, seats: Seat[], cinema: boolean) {
-  for (const seat of seats.filter(s => s.number === 8)) {
-    const [x, y, z] = seat.position
-    model.box([x + .68, y / 2 - .2, z], [22.4, y - .33, cinema ? 2.2 : 2.3], '#39424b')
-    model.box([x - 10.4, y - .27, z - .7], [.35, .08, .32], '#dfa356', 'light')
-  }
   if (cinema) {
-    model.box([0, -.55, 5], [77, .9, 57], '#28262e')
-    const drawPanel = (left: Point, right: Point) => {
-      const bands = ['#eeb986', '#dc9a77', '#b08180', '#846c7d', '#635f79', '#515671', '#444c66', '#36435b']
-      for (const [index, color] of bands.entries()) {
-        const low = 3 + index * 1.95, high = low + 1.95
-        model.quad([left[0], low, left[2]], [right[0], low, right[2]], [right[0], high, right[2]], [left[0], high, left[2]], color, 'interior')
-      }
-      model.beam([left[0], 2.85, left[2]], [right[0], 2.85, right[2]], .13, '#ffcb95', 'light')
-    }
-    drawPanel([-38, 0, -17], [38, 0, -17])
-    drawPanel([-38, 0, 16], [-38, 0, -17])
-    drawPanel([38, 0, -17], [38, 0, 16])
-    for (const seat of seats.filter(s => s.rowIndex >= 6)) {
+    model.box([0, -.35, 5], [37, .5, 38], '#14141b')
+    for (const seat of seats.filter(s => s.number === 8)) {
       const [x, y, z] = seat.position
-      for (const side of [-1, 1]) model.box([x + side * .52, y + .24, z], [.18, .33, .95], '#713f37')
-      model.box([x, y - .13, z - .65], [.79, .19, .68], '#925448')
+      model.box([x + .325, (y - .32) / 2, z], [11.22, y - .32, 2.65], '#29242a')
+      for (const side of [-1, 1]) {
+        model.box([x + .325 + side * 5.42, y - .31, z - 1.2], [.24, .035, .12], '#ffb657', 'light')
+      }
+    }
+    for (const side of [-1, 1]) {
+      for (let z = -9; z <= 22; z += 1.7) {
+        model.box([side * 17.65, 6, z], [.35, 12, 1.58], '#282331')
+        model.box([side * 17.43, 10.85, z], [.09, .055, 1.5], '#df9b67', 'light')
+      }
+      for (let z = -6; z < 22; z += 6)
+        model.box([side * 17.3, 8.5, z], [.58, .81, .6], '#15141c')
+    }
+    // An inward-facing ceiling keeps the overview open from above.
+    model.quad([-18, 12, -10], [18, 12, -10], [18, 12, 23], [-18, 12, 23], '#22202b', 'interior')
+    model.quad([18, 0, 23], [18, 12, 23], [-18, 12, 23], [-18, 0, 23], '#34303b', 'interior')
+    for (const seat of seats) {
+      const [x, y, z] = seat.position
+      for (const side of [-1, 1]) model.box([x + side * .27, y + .12, z], [.08, .14, .54], '#66353c')
     }
   } else {
+    for (const seat of seats.filter(s => s.number === 8)) {
+      const upper = Number(seat.section) >= 104
+      const radius = Math.hypot(seat.position[0], seat.position[2] + 15)
+      const center = ((Number(seat.section) - 101) % 3 - 1) * 50
+      const point = (a: number, r: number, h: number): Point => [Math.sin(a) * r, h, -15 + Math.cos(a) * r]
+      for (let i = 0; i < 12; i++) {
+        const a = (center - 23 + i * 46 / 12) * Math.PI / 180, b = a + 46 / 12 * Math.PI / 180
+        const y = seat.position[1] - .34
+        model.quad(point(a, radius - 1.16, y), point(b, radius - 1.16, y), point(b, radius + 1.16, y), point(a, radius + 1.16, y), '#454451')
+        model.quad(point(a, radius - 1.16, y), point(b, radius - 1.16, y), point(b, radius - 1.16, y - (upper ? 1.05 : .34)), point(a, radius - 1.16, y - (upper ? 1.05 : .34)), '#282932')
+      }
+    }
+    model.box([0, -.36, 4], [92, .45, 85], '#292a33')
+    model.beam([0, 1.4, -15], [0, 2.92, -15], .033, '#bbc3c2')
+    model.box([0, 1.45, -15], [.45, .06, .45], '#302d30')
+    model.box([0, 2.92, -14.95], [.08, .08, .21], '#31313a')
     model.box([0, .7, -16], [37, 1.4, 17], '#94704d')
     model.box([0, 8.3, -24.6], [43, 14, .7], '#262c3b')
     for (let i = 0; i < 23; i++) {
@@ -217,14 +250,17 @@ export function addArchitecture(scene: T.Scene, kind: VenueLayout['kind'], venue
   const model = new Architecture()
   if (kind === 'football' || kind === 'cricket') {
     const cricket = kind === 'cricket'
-    model.part(new T.CylinderGeometry(1, 1.02, 1.2, 80).scale(61, 1, 71).translate(0, -.8, 0), '#48564f')
+    model.part(new T.CylinderGeometry(1, 1.02, 1.2, 80).scale(cricket ? 104 : 63, 1, cricket ? 110 : 83).translate(0, venue === 'lords' ? -2.2 : -.8, 0), '#48564f')
     terraces(model, cricket)
-    field(model, cricket)
+    const turf = new Architecture()
+    field(turf, cricket)
+    const fieldGroup = new T.Group()
+    turf.finish(fieldGroup)
+    if (venue === 'lords') fieldGroup.rotation.z = Math.atan2(2.46, 136)
+    scene.add(fieldGroup)
     if (venue === 'lords') lords(model)
-    else {
-      floodlights(model, cricket ? 22 : 16)
-      if (cricket) canopy(model)
-    }
+    else if (cricket) canopy(model)
+    floodlights(model, cricket)
   } else auditorium(model, seats, kind === 'cinema')
   model.finish(scene)
 }

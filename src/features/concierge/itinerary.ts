@@ -19,7 +19,7 @@ const guides: Record<string, {transit:string; cab:string; drive:string; break:st
     drive:'Pre-book off-site parking around St John’s Wood and walk to the ground.',
     break:'Between sessions',inside:'Use the ground map for the nearest toilets and food outlets. Visit the Lord’s Shop for official cricket souvenirs.',egress:20},
   'madison-square-garden':{
-    transit:'Come through 34 St–Penn Station and follow street-level signs to the entrance on your ticket.',
+    transit:'Come through 34 St / Penn Station and follow street-level signs to the entrance on your ticket.',
     cab:'Use a Midtown drop-off near Penn Station and walk to the entrance shown on your ticket.',
     drive:'Reserve a Midtown garage in advance and allow time to walk from the garage to the arena.',
     break:'Before the set',inside:'Browse the team store in Chase Square. For show posters, check the event merch stand. Family restrooms and Guest Experience desks are at sections 117 and 227.',egress:15},

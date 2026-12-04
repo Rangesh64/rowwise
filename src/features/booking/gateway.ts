@@ -120,3 +120,12 @@ export async function guestPass(): Promise<{guest: string; hold: Hold | null; re
   const pass = await rpc<{hold: Hold | null; receipts: Receipt[]}>('rowwise_guest_pass')
   return {...pass, guest: 'Guest ' + data.session.user.id.slice(0, 6).toUpperCase()}
 }
+
+export type QueueState = { count: number; position: number | null; hold: Hold | null }
+export function queueAction(action: 'seat_queue_status' | 'join_seat_queue' | 'leave_seat_queue' | 'promote_next_in_queue', seatId: string) {
+  return rpc<QueueState>(action, {seat_id: seatId})
+}
+export async function queuedSeats(eventId: string) {
+  if (!(await supabase?.auth.getSession())?.data.session) return []
+  return rpc<{seatId:string;position:number}[]>('seat_queue_membership', {event_slug:eventId})
+}

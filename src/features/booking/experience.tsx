@@ -1,9 +1,10 @@
 'use client'
 
+import {SeatQueue} from './seat-queue'
 import {MapViewport} from './map-viewport'
 import {sightline,gateFor} from '../venue/sightline'
-import {motion} from 'motion/react'
-import {RotateCcw,DoorOpen,Utensils,ShoppingBag,Accessibility} from 'lucide-react'
+import {motion,useReducedMotion} from 'motion/react'
+import {Columns2,Keyboard,MapPin,RotateCcw,DoorOpen,Utensils,ShoppingBag,Accessibility} from 'lucide-react'
 import Link from 'next/link'
 import {Header} from '../matchday/header'
 import dynamic from 'next/dynamic'
@@ -53,6 +54,16 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   const [receipt, setReceipt] = useState<Receipt>()
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const reduceMotion = useReducedMotion()
+  const [shortcuts,setShortcuts] = useState(false)
+  const [promoted,setPromoted] = useState('')
+  const outdoor = layout.kind==='cricket'||layout.kind==='football'
+  const lightSwitch = <div className="light-switch" aria-label="Preview lighting">{['Day sun','Night floodlights'].map((label,i)=><button key={label} aria-pressed={lighting===Boolean(i)} onClick={()=>setLighting(Boolean(i))}>{label}</button>)}</div>
+  const acceptPromotion = useCallback((next:Hold)=>{
+    const place=seatById.get(next.seats[0])
+    if(!place)return
+    setHold(next);setPicks(next.seats);setFocus(place);setSection(place.section);setExpanded(true);setPromoted(next.id)
+  },[seatById])
   const version = useRef(0)
   const skew = useRef(0)
   const request = useRef<{ key: string; id: string } | undefined>(undefined)
@@ -237,7 +248,8 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
       if(/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName))return
       if(e.key.toLowerCase()==='f' && ready && !busy && !hold){e.preventDefault();suggest(bestGroup(inventory,groupSize,focus,now,seats,preferences))}
       if(e.key.toLowerCase()==='v'&&!e.defaultPrevented){e.preventDefault();preview()}
-      if(e.key==='Escape'){setMode('map');setCompare(undefined);setExpanded(false)}
+      if(e.key==='?'){setShortcuts(value=>!value)}
+      if(e.key==='Escape'){setShortcuts(false);setMode('map');setCompare(undefined);setExpanded(false)}
     }}>
       <Header/>
       <div className="event">
@@ -247,13 +259,12 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
 
       <div className="workspace">
         <div className="venue-column">
-          <motion.div initial={false} layout="position" className="view-bar" aria-label="Seat viewport">{(['map','venue','seat'] as const).map((key,i)=><button key={key} type="button" aria-pressed={mode===key} onClick={()=>setMode(key)}>{['2D Map','3D Venue','360° Seat View'][i]}</button>)}<button aria-label="Reset view" onClick={()=>{setResetKey(n=>n+1);if(viewpoint)setMode('venue')}}><RotateCcw size={16}/></button></motion.div>
+          <motion.div initial={false} layout="position" className="view-bar" aria-label="Seat viewport">{(['map','venue','seat'] as const).map((key,i)=><button key={key} type="button" aria-pressed={mode===key} onClick={()=>setMode(key)}>{['2D Map','3D Venue','360° View'][i]}</button>)}<button aria-label="Reset view" onClick={()=>{setResetKey(n=>n+1);}}><RotateCcw size={16}/></button></motion.div>
           {mode!=='map' && <>
           <section className="scene" aria-label="Interactive 3D stadium" ref={scene}>
             <Stadium venueSlug={venue.slug} lighting={lighting} layout={layout} resetKey={resetKey} selected={focus} picks={picks} viewpoint={viewpoint} seatStatus={status} onPick={choose} />
-            <div className="scene-label"><span className="signal"/>{viewpoint ? `SECTION ${focus.section} / ${focus.row}${focus.number}` : venue.name}</div>
           </section>
-          {layout.kind==='cricket' && <button className="outline" aria-pressed={lighting} onClick={()=>setLighting(!lighting)}>{venue.slug==='lords'?'Afternoon sun angle':'Night floodlights'} · {lighting?'On':'Off'}</button>}
+          {outdoor && lightSwitch}
           {viewpoint && <dl className="metrics">{Object.entries(sightline(focus,layout,lighting)).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}</>}
           <p className="simulation-note">Illustrative layout, not an official venue seat map. All events and payments are demonstrations.</p>
           {mode==='map' && <section className="seat-map" aria-label="Seat map">
@@ -269,18 +280,21 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
               {rowLabels.map(row => <div className="seat-row" key={row}><span>{row}</span>{activeSeats.filter(seat => seat.row === row).map(seat =>
                 <button key={seat.id} id={`seat-${seat.id}`} type="button" tabIndex={focus.id === seat.id ? 0 : -1} onKeyDown={event => moveSeat(event, seat)} className={`seat ${status(seat.id)}${picks.includes(seat.id) ? ' picked' : ''}`}
                   aria-label={`Section ${seat.section}, row ${seat.row}, seat ${seat.number}, ${status(seat.id)}`}
-                  aria-pressed={picks.includes(seat.id)} onClick={() => {choose(seat);if(ready&&!hold&&!busy&&isAvailable(inventory,seat.id,now))setPicks(ids=>ids.includes(seat.id)?ids.filter(id=>id!==seat.id):ids.length<8?[...ids,seat.id]:ids)}}>{seat.number}</button>)}</div>)}
+                  aria-pressed={picks.includes(seat.id)} onClick={() => {choose(seat);if(status(seat.id)==='held')setExpanded(true);if(ready&&!hold&&!busy&&isAvailable(inventory,seat.id,now))setPicks(ids=>ids.includes(seat.id)?ids.filter(id=>id!==seat.id):ids.length<8?[...ids,seat.id]:ids)}}>{seat.number}</button>)}</div>)}
             </div>
             </MapViewport>{amenity && <p role="status">{amenity} (simulated)</p>}<div className="legend"><span><i/>Available</span><span><i/>Held</span><span><i/>Booked</span><span><i/>Selected</span><span><i/>Upcoming wave</span></div>
             <details><summary>Section amenities</summary><p>{gateFor(section)} · Restrooms at entry · Food and merchandise at concourse level (simulated)</p></details>
           </section>}
-          <button className="outline" aria-pressed={!!compare} onClick={()=>setCompare(compare?undefined:focus)}>{compare?'Close comparison':'Compare 2 seats'}</button>
-          {compare && <section><p>Choose a second seat to compare.</p><div className="comparison">{[compare,focus].map((seat,i)=><article key={i}><strong>{seat.section} / {seat.row}{seat.number}</strong><div className="mini-scene"><Stadium selected={seat} picks={[]} viewpoint layout={layout} venueSlug={venue.slug} lighting={lighting} onPick={()=>{}} seatStatus={status}/></div>{Object.entries(sightline(seat,layout,lighting)).map(([k,v])=><p key={k}>{k} · {v}</p>)}</article>)}</div></section>}
-          <Link href={`/event/${event.slug}/plan?seat=${encodeURIComponent(focus.id)}`}>Plan travel and dining</Link>
-          <details><summary>Keyboard shortcuts</summary>Arrows move · Enter selects · V previews · F finds a group · Escape closes</details>
+          <div className="utility-dock">
+            <button aria-pressed={!!compare} onClick={()=>setCompare(compare?undefined:focus)}><Columns2/><span>{compare?'Close comparison':'Compare 2 seats'}<small>{compare?'Choose your second seat':'Compare views and prices'}</small></span></button>
+            <Link href={`/event/${event.slug}/plan?seat=${encodeURIComponent(focus.id)}`}><MapPin/><span>Travel & dining<small>Plan from your entry gate</small></span></Link>
+            <button aria-expanded={shortcuts} onClick={()=>setShortcuts(!shortcuts)}><Keyboard/><span>Keyboard shortcuts<small>Press ? for keys</small></span></button>
+          </div>
+          {shortcuts&&<p className="key-guide">Arrow keys move between seats. Enter selects, V previews and F finds a group. Escape closes the preview.</p>}
+          {compare && <section className="compare-panel"><h2>Compare seats</h2><p>Choose a second seat on the map.</p>{outdoor && lightSwitch}<div className="comparison">{[compare,focus].map((seat,i)=><article key={i}><strong>{seat.section} / {seat.row}{seat.number}</strong><div className="mini-scene"><Stadium selected={seat} picks={[]} viewpoint layout={layout} venueSlug={venue.slug} lighting={lighting} onPick={()=>{}} seatStatus={status}/></div>{Object.entries(sightline(seat,layout,lighting)).map(([k,v])=><p key={k}>{k} · {v}</p>)}</article>)}</div></section>}
         </div>
 
-        <aside className={'booking '+(expanded?'expanded':'')} aria-label="Booking details">
+        <motion.aside layout={reduceMotion?false:'position'} transition={{type:'spring',stiffness:360,damping:34}} className={'booking '+(expanded?'expanded':'')} aria-label="Booking details">
           <button className="dock-toggle" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded}>{expanded?'Hide details':'Seat details & filters'} · {focus.section} / {focus.row}{focus.number}</button>
           <div className="booking-top">
             <p className="eyebrow">SECTION {focus.section} / {selectedSection.name}</p>
@@ -289,6 +303,7 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
             <button className="outline" type="button" onClick={add} disabled={!ready || (focusStatus !== 'available' && !picks.includes(focus.id)) || Boolean(hold) || busy || (picks.length >= 8 && !picks.includes(focus.id))}>{picks.includes(focus.id) ? 'Remove from selection' : 'Add this seat'}</button>
             {(focusStatus !== 'available' || conflict) && !hold && <p className="alternative">{alternatives.length ? alternatives.map(group=><button key={group[0].id} className="outline" disabled={!ready||busy} onClick={()=>suggest(group)}>Try section {group[0].section} · {group.map(s=>s.row+s.number).join(', ')}</button>) : 'No matching seats are available.'}</p>}
           </div>
+          {ready && <SeatQueue seat={focus} seats={seatById} inventory={inventory} now={now} hold={hold} eventId={event.slug} onPromotion={acceptPromotion}/>}
           <div className="group">
             <div><h3>Sit together</h3><p>Find adjacent seats near this spot.</p></div>
             <div className="group-actions"><label className="sr-only" htmlFor="group-size">Group size</label><select id="group-size" value={groupSize} onChange={event => setGroupSize(Number(event.target.value))}>{[1,2,3,4,5,6,7,8].map(count => <option key={count} value={count}>{count} seats</option>)}</select>
@@ -300,14 +315,15 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
             <div className="total"><span>{picked.length ? `${picked.length} ${picked.length === 1 ? 'seat' : 'seats'} selected` : 'Your selection'}</span><strong>{money(total)}</strong></div>
             {picked.length > 0 && <ul className="tickets">{picked.map(seat => <li key={seat.id}>{seat.section} / {seat.row}{seat.number}</li>)}</ul>}
             {hold ? <>
+              {promoted===hold.id&&<p className="notice" role="status">It’s your turn! Your seat is held for five minutes.</p>}
               <p className="clock"><span>Held for you</span><strong>{countdown(remaining)}</strong></p>
-              <Link className="primary action" href={`/checkout?event=${event.slug}`}>Continue to checkout</Link>
+              <Link className="primary action" href={`/checkout?event=${event.slug}`}>{promoted===hold.id?'Claim hold & checkout':'Continue to checkout'}</Link>
               <button type="button" className="text-button cancel" disabled={busy} onClick={() => finish(true)}>Release seats</button>
             </> : <button type="button" className="primary" disabled={!ready || !restored || !picks.length || conflict || busy} onClick={reserve}>{busy ? 'Reserving…' : 'Hold seats for 5 minutes'}</button>}
             {notice && <p className="notice" role="status">{notice}</p>}
             <p className="checkout-note">Demo checkout · no payment is collected</p>
           </div>
-        </aside>
+        </motion.aside>
       </div>
     </main>
   )

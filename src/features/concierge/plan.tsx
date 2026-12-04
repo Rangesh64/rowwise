@@ -1,5 +1,6 @@
 'use client'
 
+import {venuePhotos} from '../discovery/photos'
 import Link from 'next/link'
 import {useEffect, useMemo, useState, type FormEvent} from 'react'
 import {Header} from '../matchday/header'
@@ -53,7 +54,7 @@ export function Plan({event}:{event:Event}) {
   }
 
   return <main className="shell discovery concierge"><Header/>
-    <header className="outing-heading">
+    <header className="outing-heading"><img src={venuePhotos[venue.slug][0].src} alt={venuePhotos[venue.slug][0].caption}/>
       <p className="eyebrow">Whole night out · {venue.city}</p>
       <h1>Your event itinerary</h1>
       <p>{event.title}</p><small>{venue.name} · {eventTime(event)}</small>
@@ -71,9 +72,9 @@ export function Plan({event}:{event:Event}) {
         <p className="catalog-note">Departure uses your travel allowance. Check live journey times and the last kitchen order before setting off.</p>
       </form>
       <aside className="plan-result" aria-live="polite" aria-label="Event itinerary">
-        <section><span>{result.departure} · DEPART</span><h2>Get to the venue</h2><p>{result.before}</p><a href={result.directions} target="_blank" rel="noreferrer">Open directions</a></section>
-        <section><span>{result.breakLabel.toUpperCase()}</span><h2>Inside the venue</h2><p>{result.during}</p><Link href={`/event/${event.slug}/seats`}>Open seat map</Link></section>
-        <section><span>{result.end} · SCHEDULED FINISH</span><h2>{result.restaurant?.name ?? 'The journey home'}</h2><p>{result.after}</p>{result.restaurant && <a href={result.restaurant.source} target="_blank" rel="noreferrer">Check restaurant details</a>}</section>
+        <section><img className="timeline-photo" src={venuePhotos[venue.slug][1].src} alt={venuePhotos[venue.slug][1].caption}/><span>Before · {result.departure} · DEPART</span><h2>Get to the venue</h2><p>{result.before}</p><a href={result.directions} target="_blank" rel="noreferrer">Open directions</a></section>
+        <section><img className="timeline-photo" src={venuePhotos[venue.slug][0].src} alt={venuePhotos[venue.slug][0].caption}/><span>During · {result.breakLabel.toUpperCase()}</span><h2>Inside the venue</h2><p>{result.during}</p><Link href={`/event/${event.slug}/seats`}>Open seat map</Link></section>
+        <section><img className="timeline-photo" src="/photography/dining2.webp" alt="Dining inspiration"/><span>After · {result.end} · SCHEDULED FINISH</span><h2>{result.restaurant?.name ?? 'The journey home'}</h2><p>{result.after}</p>{result.restaurant && <a href={result.restaurant.source} target="_blank" rel="noreferrer">Check restaurant details</a>}</section>
       </aside>
     </div>
   </main>

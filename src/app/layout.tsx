@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './styles.css'
 
 export const metadata: Metadata = {
-  title: 'ROWWISE — The world, from your seat',
+  title: 'ROWWISE | The world, from your seat',
   description: 'Explore events, preview your sightline, and choose seats with confidence.',
 }
 

@@ -8,9 +8,9 @@ function photo(key: keyof typeof sources, caption: string) {
 
 export const venuePhotos: Record<string, VenuePhoto[]> = {
   chinnaswamy: [
-    photo('chin2', 'Floodlit match at M. Chinnaswamy Stadium'),
-    photo('chin1', 'The oval from the upper stand'),
-    photo('chin3', 'India and Pakistan on the field in Bengaluru'),
+    photo('chin2', 'RCB face Rajasthan Royals under the Bengaluru floodlights'),
+    photo('chin1', 'Mumbai Indians visit RCB, seen from the covered stand'),
+    photo('chin3', 'RCB warm up before the Cape Cobras match'),
   ],
   lords: [
     photo('lords2', 'The Media Centre above the stands at Lord’s'),
@@ -23,9 +23,9 @@ export const venuePhotos: Record<string, VenuePhoto[]> = {
     photo('msg3', 'Eric Clapton performing at the Garden in 2015'),
   ],
   'phoenix-mall-of-asia': [
-    photo('cinema2', 'Inside the auditorium at Phoenix Mall of Asia'),
+    photo('cinema2', 'The ScreenX auditorium with both projection walls lit'),
     photo('cinema1', 'The Megaplex lobby in Bengaluru'),
-    photo('cinema3', 'Opening of the 14-screen Megaplex in April 2024'),
+    photo('cinema3', 'The indoor garden at Phoenix Mall of Asia'),
   ],
   northline: [
     photo('football2', 'Mumbai Football Arena during India vs Puerto Rico'),

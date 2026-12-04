@@ -10,11 +10,11 @@ export const venues: Venue[] = [
   {slug:'northline',name:'Northline Park',city:'Mumbai',country:'India',kind:'football',currency:'INR',timezone:'Asia/Kolkata',description:'Our original fictional football ground. Follow the touchline or get behind the goal.',accent:'#C9F16A'},
 ]
 export const events: Event[] = [
-  {slug:'bengaluru-under-lights',venue:'chinnaswamy',title:'RCB vs CSK · IPL Night Clash',category:'cricket',startsAt:'2026-12-12T19:30:00+05:30',duration:210,price:1200,subtitle:'T20 cricket · Evening session'},
-  {slug:'an-afternoon-at-lords',venue:'lords',title:'The Ashes: 3rd Test — England vs Australia',category:'cricket',startsAt:'2027-06-12T13:00:00+01:00',duration:240,price:35,subtitle:'Test cricket · Afternoon session'},
+  {slug:'bengaluru-under-lights',venue:'chinnaswamy',title:'RCB vs CSK, IPL Night Match',category:'cricket',startsAt:'2026-12-12T19:30:00+05:30',duration:210,price:1200,subtitle:'T20 cricket · Evening session'},
+  {slug:'an-afternoon-at-lords',venue:'lords',title:'The Ashes 3rd Test, England vs Australia',category:'cricket',startsAt:'2027-06-12T13:00:00+01:00',duration:240,price:35,subtitle:'Test cricket · Afternoon session'},
   {slug:'the-big-room',venue:'madison-square-garden',title:'Zakir Khan Live at Madison Square Garden',category:'comedy',startsAt:'2026-12-19T20:00:00-05:00',duration:120,price:45,subtitle:'Stand-up comedy · Live performance'},
-  {slug:'the-evening-picture',venue:'phoenix-mall-of-asia',title:'Interstellar: 10th Anniversary — ScreenX 270° Laser',category:'movies',startsAt:'2026-12-12T18:30:00+05:30',duration:150,price:350,subtitle:'Science fiction · ScreenX presentation'},
-  {slug:'northline-derby',venue:'northline',title:'Mumbai City vs Bengaluru FC · The Derby',category:'football',startsAt:'2026-12-12T19:30:00+05:30',duration:120,price:1400,subtitle:'Football · Evening kickoff'},
+  {slug:'the-evening-picture',venue:'phoenix-mall-of-asia',title:'Interstellar 10th Anniversary in ScreenX 270°',category:'movies',startsAt:'2026-12-12T18:30:00+05:30',duration:150,price:350,subtitle:'Science fiction · ScreenX presentation'},
+  {slug:'northline-derby',venue:'northline',title:'Mumbai City vs Bengaluru FC, The Derby',category:'football',startsAt:'2026-12-12T19:30:00+05:30',duration:120,price:1400,subtitle:'Football · Evening kickoff'},
 ]
 export const getEvent = (slug: string) => events.find(event => event.slug === slug)
 export const getVenue = (slug: string) => venues.find(venue => venue.slug === slug)

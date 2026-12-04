@@ -1,21 +1,21 @@
 {
   "chin1": {
-    "source": "https://commons.wikimedia.org/wiki/File:Chinnaswamy_Stadium.jpg",
-    "author": "Aniket Suryavanshi from Solapur, India",
-    "license": "CC BY 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+    "source": "https://commons.wikimedia.org/wiki/File:Chinnaswamy_Stadium_MI_vs_RCB.jpg",
+    "author": "Ashwin Kumar",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
   },
   "chin2": {
+    "source": "https://commons.wikimedia.org/wiki/File:IPL_-_RR_vs_RCB_11th_May_2014.jpg",
+    "author": "Ramesh NG",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
+  },
+  "chin3": {
     "source": "https://commons.wikimedia.org/wiki/File:Royal_challengers_bangalore.JPG",
     "author": "Schumrossi",
     "license": "Public domain",
     "licenseUrl": ""
-  },
-  "chin3": {
-    "source": "https://commons.wikimedia.org/wiki/File:Test_Match_Cricket_India_Vs._Pakistan.jpg",
-    "author": "Powru",
-    "license": "CC BY-SA 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
   },
   "lords1": {
     "source": "https://commons.wikimedia.org/wiki/File:Lords-Cricket-Ground-Pavilion-06-08-2017.jpg",
@@ -25,13 +25,13 @@
   },
   "lords2": {
     "source": "https://commons.wikimedia.org/wiki/File:Nat_West_media_centre_cropped.jpg",
-    "author": "Flicrk user, hobbs luton",
+    "author": "hobbs luton",
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
   },
   "lords3": {
     "source": "https://commons.wikimedia.org/wiki/File:Lords_match_in_progress.jpg",
-    "author": "Flickr user, hobbs luton",
+    "author": "hobbs luton",
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
   },
@@ -72,10 +72,10 @@
     "licenseUrl": "https://newzhunters.wordpress.com/2024/04/11/pvr-inox-unveils-bengalurus-largest-cinema-expands-footprint-in-south-india-with-its-largest-cinema/"
   },
   "cinema3": {
-    "source": "https://newzhunters.wordpress.com/2024/04/11/pvr-inox-unveils-bengalurus-largest-cinema-expands-footprint-in-south-india-with-its-largest-cinema/",
-    "author": "PVR INOX",
-    "license": "Press photographs",
-    "licenseUrl": "https://newzhunters.wordpress.com/2024/04/11/pvr-inox-unveils-bengalurus-largest-cinema-expands-footprint-in-south-india-with-its-largest-cinema/"
+    "source": "https://commons.wikimedia.org/wiki/File:Green_Garden_in_mall.jpg",
+    "author": "Karthika Manikandan",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
   },
   "dining1": {
     "source": "https://images.unsplash.com/photo-1414235077428-338989a2e8c0",

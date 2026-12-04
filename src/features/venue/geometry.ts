@@ -14,10 +14,16 @@ export const rowLabels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
 export function bowl(angle: number, row: number): [number, number, number] {
   const power = (value: number) => Math.sign(value) * Math.abs(value) ** 0.64
   return [
-    power(Math.cos(angle)) * (34 + row * 1.24),
-    0.9 + row * 0.64,
-    power(Math.sin(angle)) * (49 + row * 1.35),
+    power(Math.cos(angle)) * (43 + row * 2.2),
+    1.2 + row * 1.18,
+    power(Math.sin(angle)) * (62 + row * 2.2),
   ]
+}
+
+export function cricketBowl(angle: number, row: number): [number, number, number] {
+  const tier = row >= 4 ? 1 : 0
+  const setback = row * 3.2 + tier * 3
+  return [Math.cos(angle) * (70 + setback), 1.8 + row * 2.35 + tier * 3.2, Math.sin(angle) * (75 + setback)]
 }
 
 export const seats: Seat[] = sections.flatMap((section, sectionIndex) =>

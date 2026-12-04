@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { addLighting } from './illumination'
+import { addProjection } from './projection'
+import { eyeOffset } from './sightline'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { addArchitecture } from './architecture'
 import { seats as northline, type Seat } from './geometry'
@@ -51,25 +55,33 @@ export default function Stadium(props: Props) {
     canvas.setAttribute('aria-hidden', 'true')
     element.appendChild(canvas)
     const scene = new T.Scene()
-    const sky = new T.HemisphereLight('#fff0d9', '#333c45', 1.7)
-    const sun = new T.DirectionalLight('#ffedc6', 2)
-    scene.add(sky, sun)
+    renderer.shadowMap.enabled = !indoor
+    renderer.shadowMap.type = T.PCFShadowMap
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = true
+    const lights = addLighting(scene, kind)
     addArchitecture(scene, kind, venue, seats)
-    const material = new T.MeshStandardMaterial({ roughness: .72 })
-    const chairs = new T.InstancedMesh(new T.BoxGeometry(1.15, .47, .8), material, seats.length)
-    const backs = new T.InstancedMesh(new T.BoxGeometry(1.14, .65, .17), material, seats.length)
+    const projection = kind === 'cinema' ? addProjection(scene) : undefined
+    const cinema = kind === 'cinema'
+    const material = new T.MeshStandardMaterial({ roughness: .76 })
+    const chairs = new T.InstancedMesh(new RoundedBoxGeometry(cinema ? .5 : .64, cinema ? .19 : .15, .54, 1, .065), material, seats.length)
+    const backs = new T.InstancedMesh(new RoundedBoxGeometry(cinema ? .53 : .66, cinema ? .68 : .43, cinema ? .16 : .1, 1, .06), material, seats.length)
+    chairs.receiveShadow = backs.receiveShadow = true
     chairs.frustumCulled = backs.frustumCulled = false
     scene.add(chairs, backs)
 
-    const camera = new T.PerspectiveCamera(43, 1, .12, 420)
-    const home = indoor ? new T.Vector3(50, 58, kind === 'cinema' ? 76 : 105) : new T.Vector3(91, 86, 98)
-    const pivot = new T.Vector3(0, indoor ? 4 : 2, indoor ? 6 : 0)
+    const camera = new T.PerspectiveCamera(62, 1, .06, 800)
+    const home = new T.Vector3()
+    const radius = kind === 'cricket' ? 113 : kind === 'football' ? 86 : cinema ? 24 : 59
+    const pivot = new T.Vector3(0, indoor ? 4 : 5, cinema ? 5 : 0)
+    const direction = new T.Vector3(.55, .86, 1).normalize()
+    home.copy(pivot).addScaledVector(direction, radius * 1.83)
     const controls = new OrbitControls(camera, canvas)
     controls.target.copy(pivot)
     controls.cursor.copy(pivot)
     controls.maxTargetRadius = indoor ? 21 : 37
     controls.minDistance = 12
-    controls.maxDistance = 240
+    controls.maxDistance = radius * 5
     controls.maxPolarAngle = Math.PI * .48
     controls.enableDamping = !reduced
     controls.dampingFactor = .13
@@ -80,12 +92,13 @@ export default function Stadium(props: Props) {
 
     const positions = seats.map(seat => {
       const [x, , z] = seat.position
-      const angle = Math.atan2(target.x - x, target.z - z)
-      return { angle, backX: x - Math.sin(angle) * .36, backZ: z - Math.cos(angle) * .36 }
+      const angle = Math.atan2(cinema ? 0 : target.x - x, cinema ? -1 : target.z - z)
+      return { angle, backX: x - Math.sin(angle) * .24, backZ: z - Math.cos(angle) * .24 }
     })
     const heights = new Float32Array(seats.length)
     const statuses: (keyof typeof palette)[] = []
     const colors = Object.fromEntries(Object.entries(palette).map(([key, color]) => [key, new T.Color(color)]))
+    const available = new T.Color(cinema ? '#843f49' : kind === 'arena' ? '#687191' : '#60a68c')
     const dummy = new T.Object3D()
     const updateChair = (i: number, height: number) => {
       const seat = seats[i], { angle, backX, backZ } = positions[i]
@@ -94,7 +107,7 @@ export default function Stadium(props: Props) {
       dummy.position.set(x, y + height, z)
       dummy.updateMatrix()
       chairs.setMatrixAt(i, dummy.matrix)
-      dummy.position.set(backX, y + .45 + height, backZ)
+      dummy.position.set(backX, y + (cinema ? .3 : .25) + height, backZ)
       dummy.updateMatrix()
       backs.setMatrixAt(i, dummy.matrix)
     }
@@ -134,8 +147,9 @@ export default function Stadium(props: Props) {
           const status = selected.has(seat.id) ? 'selected' : state.seatStatus(seat.id)
           if (statuses[i] !== status) {
             statuses[i] = status
-            chairs.setColorAt(i, colors[status])
-            backs.setColorAt(i, colors[status])
+            const tint = status === 'available' ? available : colors[status]
+            chairs.setColorAt(i, tint)
+            backs.setColorAt(i, tint)
             recolor = true
           }
           const lift = !state.viewpoint && status === 'selected' ? .72 : 0
@@ -147,15 +161,8 @@ export default function Stadium(props: Props) {
       }
       const lighting = state.lighting ?? false
       if (lighting !== priorLight) {
-        const dusk = venue === 'chinnaswamy' && lighting
-        const glare = venue === 'lords' && lighting
-        const backdrop = indoor ? '#1d2430' : dusk ? '#263544' : glare ? '#c6ad83' : '#9faeac'
-        renderer.setClearColor(backdrop)
-        scene.fog = new T.Fog(backdrop, 195, 375)
-        sun.color.set(indoor ? '#ffbe87' : glare ? '#ffc476' : dusk ? '#e0ebff' : '#fff1ce')
-        sun.intensity = indoor ? 1.45 : glare ? 2.9 : 2.05
-        sky.intensity = indoor ? 1.22 : dusk ? 1.48 : 1.75
-        sun.position.set(glare ? 80 : -42, glare ? 15 : 75, 28)
+        lights.setNight(lighting)
+        renderer.shadowMap.needsUpdate = true
         priorLight = lighting
       }
       if (state.resetKey !== resetKey) {
@@ -178,7 +185,7 @@ export default function Stadium(props: Props) {
         moving = true
         if (selected) {
           destination.fromArray(selected.position)
-          destination.y += 1.18
+          destination.y += eyeOffset
           const dx = target.x - destination.x, dz = target.z - destination.z
           yaw = Math.atan2(dx, dz)
           pitch = Math.atan2(target.y - destination.y, Math.hypot(dx, dz))
@@ -220,7 +227,12 @@ export default function Stadium(props: Props) {
     const resize = new ResizeObserver(() => {
       const width = Math.max(1, element.clientWidth), height = Math.max(1, element.clientHeight)
       camera.aspect = width / height
-      camera.fov = camera.aspect < 1 ? 58 : 43
+      const fit = 1.02 * radius / Math.sin(T.MathUtils.degToRad(31)) / Math.min(1, camera.aspect)
+      const atHome = camera.position.distanceToSquared(home) < .01 && !inside
+      home.copy(pivot).addScaledVector(direction, fit)
+      controls.position0.copy(home)
+      if (atHome) { camera.position.copy(home); controls.update() }
+      if (returnTarget.distanceToSquared(pivot) < .01) returnPosition.copy(home)
       camera.updateProjectionMatrix()
       renderer.setSize(width, height)
       request()
@@ -286,6 +298,8 @@ export default function Stadium(props: Props) {
       materials.forEach(mat => mat.dispose())
       chairs.dispose()
       backs.dispose()
+      projection?.dispose()
+      lights.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       canvas.remove()
