@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { CalendarDays, DoorOpen, MapPin, ScanEye, Ticket, Users, Utensils } from 'lucide-react'
+import { CalendarDays, DoorOpen, MapPin, ScanEye, Users, Utensils } from 'lucide-react'
 import { Header } from '../matchday/header'
 import { events, eventVenue, eventTime, type Category, type Event, getVenue } from './catalog'
 import { Gallery } from './gallery'
 import { Listings } from './listing'
 import { Feature } from './feature'
+import { Carousel } from './carousel'
 import { venuePhotos } from './photos'
 import './discovery.css'
 
@@ -13,13 +14,12 @@ const labels: Record<Category,string> = {cricket:'Cricket', football:'Football',
 export function EventListing({ category }: { category?: Category }) {
   const list = events.filter(event => !category || event.category === category)
   const featured = list[0]
-  return <main className="shell rw-discovery"><Header/><Feature event={featured}/>
+  return <main className="shell rw-discovery"><Header/>{category ? <Feature event={featured}/> : <Carousel/>}
     <Listings list={list} title={category ? labels[category] + ' tickets' : 'What’s on'}/>
-    {!category && <section className="rw-services"><h2>Plan your visit</h2><div>
-      <Link href={`/event/${featured.slug}/seats`}><ScanEye/>Preview a seat in 360°</Link>
-      <Link href={`/event/${featured.slug}/seats?finder=1`}><Users/>Find seats together</Link>
-      <Link href={`/event/${featured.slug}/plan`}><Utensils/>Plan a night out</Link>
-      <Link href="/organizer"><Ticket/>Schedule a ticket drop</Link>
+    {!category && <section className="rw-services"><h2>Why Rowwise</h2><div>
+      <Link href={`/event/${featured.slug}/seats?view=360`}><ScanEye/><span>See your seat in 360°<small>Check the angle before you book.</small></span></Link>
+      <Link href={`/event/${featured.slug}/seats`}><Users/><span>Live holds and seat queues<small>Hold your spot or join the queue.</small></span></Link>
+      <Link href={`/event/${featured.slug}/plan`}><Utensils/><span>Plan the whole night<small>Sort out travel, entry, and dinner.</small></span></Link>
     </div></section>}
     <p className="rw-disclaimer">Demonstration listings · Illustrative seat views · Demo checkout</p>
   </main>

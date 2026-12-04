@@ -1,7 +1,7 @@
 import {eventVenue, type Event} from '../discovery/catalog'
 import {gateFor} from '../venue/sightline'
 import {layoutFor} from '../venue/layout'
-import {diningSpots, servesAt, type Vibe} from './dining'
+import {diningSpots, servesAt, serviceWindow, type Vibe} from './dining'
 
 export const travelModes = ['Transit', 'Cab', 'Drive'] as const
 export type TravelMode = typeof travelModes[number]
@@ -60,7 +60,8 @@ export function buildItinerary(event: Event,input: PlanInput) {
     during:guide.inside,
     after:restaurant ? `Scheduled finish ${format(end)}. Aim for ${restaurant.name} at ${format(dinner)}. ${restaurant.description} Plan to head home around ${format(endOfMeal)}. ${returnAdvice}` : `Scheduled finish ${format(end)}. The listed restaurants have no matching service window. Eat before the event or arrange your return after the show. ${returnAdvice}`,
     departure:format(departure), arrival:format(arrival), end:format(end), dinner:format(dinner), breakLabel:guide.break,
-    restaurant:restaurant ? {id:restaurant.id,name:restaurant.name,area:restaurant.area,source:restaurant.source} : null,
+    entryGate:seat ? gateFor(seat.section) : null,
+    restaurant:restaurant ? {id:restaurant.id,name:restaurant.name,area:restaurant.area,source:restaurant.source,close:serviceWindow(restaurant,dinner,venue.timezone)?.close} : null,
     directions:'https://www.google.com/maps/dir/?' + params.toString(),
     available:options.map(({id,name,vibes})=>({id,name,vibes})),
   }

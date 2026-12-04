@@ -44,12 +44,13 @@ export function Simulation(){
     if(Number.isFinite(next.second))sentences.push(`Release remaining seats at ${timeClause(next.second)}.`)
     sentences.push('Unlock Upper Bowl'+(Number.isFinite(next.upper)?' at '+timeClause(next.upper):'')+(Number.isFinite(next.threshold)?' when Lower Bowl is '+next.threshold+'% sold':'')+'.')
     if(next.discount)sentences.push(`Give ${next.discount}% off the first ${next.coverage}% of Wave 1 from ${clockInput(next.offerStart)} for ${Math.round((next.offerEnd-next.offerStart)/60)} minutes.`)
-    if(next.secondDiscount)sentences.push(`Give ${next.secondDiscount}% off Wave 2.`)
+    if(next.secondDiscount>0)sentences.push(`Give ${next.secondDiscount}% off Wave 2.`)
+    if(next.secondDiscount<0)sentences.push(`Add a ${-next.secondDiscount}% markup to Wave 2.`)
     activate(next,sentences.join(' '))
   }
   const formPresets=[
     ['80/20 Flash Drop',example],
-    ['Early Bird + Surge','Release 50% of Lower Bowl at 10:00 on 2026-12-12. Release remaining seats at 10:45. Unlock Upper Bowl when Lower Bowl is 90% sold. Give 20% off Wave 1 from 10:00 for 30 minutes.'],
+    ['Early Bird + Surge','Release 50% of Lower Bowl at 10:00 on 2026-12-12. Release remaining seats at 10:45. Unlock Upper Bowl when Lower Bowl is 90% sold. Give 20% off Wave 1 from 10:00 for 30 minutes. Add a 15% markup to Wave 2.'],
     ['Floor-by-Floor Unlock','Release 100% of Lower Bowl at 10:00 on 2026-12-12. Unlock Upper Bowl when Lower Bowl is 75% sold.']
   ]
   return <main className="shell studio"><Header/>
@@ -62,9 +63,10 @@ export function Simulation(){
       <fieldset><legend>4. Open the upper bowl</legend><label>Release trigger<select value={Number.isFinite(rule.upper)?Number.isFinite(rule.threshold)?'either':'time':'sales'} onChange={e=>configure({upper:e.target.value==='sales'?Infinity:rule.first+3600,threshold:e.target.value==='time'?Infinity:80})}><option value="either">Time or sales target</option><option value="time">At a set time</option><option value="sales">When enough seats sell</option></select></label>
       {Number.isFinite(rule.upper)&&<label>Date and time (IST)<input type="datetime-local" value={new Date(Date.parse(rule.date+'T00:00:00Z')+rule.upper*1000).toISOString().slice(0,16)} onChange={e=>{const t=(Date.parse(e.target.value+'Z')-Date.parse(rule.date+'T00:00:00Z'))/1000;if(Number.isFinite(t)&&t>=rule.first)configure({upper:t})}}/></label>}
       {Number.isFinite(rule.threshold)&&<label>Lower bowl sold (%)<input type="number" min="1" max="100" value={rule.threshold} onChange={e=>configure({threshold:Math.max(1,Math.min(100,+e.target.value))})}/></label>}</fieldset>
-    </section><section className="studio-map"><p className="eyebrow">Buyer preview</p><h2>Seats on sale</h2><p className="studio-stats">{state.cells.filter(c=>c.open&&!c.sold).length} available · {state.sold.size} sold · {formatPrice([...state.sold.values()].reduce((a,b)=>a+b,0))} revenue</p>
+    </section><section className="studio-map"><p className="eyebrow">Buyer preview</p><h2>Seats on sale</h2>
+    <dl className="studio-kpis"><div><dt>Available</dt><dd>{state.cells.filter(c=>c.open&&!c.sold).length}</dd></div><div><dt>Tickets sold</dt><dd>{state.sold.size}</dd></div><div><dt>Revenue</dt><dd>{formatPrice([...state.sold.values()].reduce((a,b)=>a+b,0))}</dd></div></dl>
     <div className="heat-key">{['Available','Upcoming','Offer','Sold'].map(x=><span key={x}>{x}</span>)}</div>
-    {[0,1].map(f=><section className="floor-preview" key={f}><h3>{f?'Upper bowl':'Lower bowl'}</h3><div className="stand-previews">{layout.sections.filter(s=>!section||section===s.code).map(s=><div className="stand-preview" key={s.code}><small>{s.code}</small><div className="heatmap">{state.cells.slice(f*half,(f+1)*half).filter(c=>c.s.section===s.code).sort((a,b)=>a.s.rowIndex-b.s.rowIndex||a.s.number-b.s.number).map(c=><i key={c.s.id} title={c.s.id+' · '+(c.sold?'Sold':!c.open?'Upcoming':c.discount?c.discount+'% off':'Available')} className={c.sold?'sold':!c.open?'closed':c.discount?'discount':''}/>)}</div></div>)}</div></section>)}
+    {[0,1].map(f=><section className="floor-preview" key={f}><h3>{f?'Upper bowl':'Lower bowl'}</h3><div className="stand-previews">{layout.sections.filter(s=>!section||section===s.code).map(s=><div className="stand-preview" key={s.code}><small>{s.code}</small><div className="heatmap">{state.cells.slice(f*half,(f+1)*half).filter(c=>c.s.section===s.code).sort((a,b)=>a.s.rowIndex-b.s.rowIndex||a.s.number-b.s.number).map(c=><i key={c.s.id} title={c.s.id+' · '+(c.sold?'Sold':!c.open?'Upcoming':c.discount>0?c.discount+'% off':c.discount<0?-c.discount+'% markup':'Available')} className={c.sold?'sold':!c.open?'closed':c.discount>0?'discount':''}/>)}</div></div>)}</div></section>)}
     {rule.discount>0&&time>=rule.offerStart&&time<rule.offerEnd&&<strong className="promo">{rule.discount}% off · {Math.ceil((rule.offerEnd-time)/60)} min left</strong>}
     <div className="studio-controls"><label htmlFor="timeline"><Clock3 size={16}/> Preview time · IST</label><strong>{stamp(time)}</strong><input id="timeline" type="range" min={Math.max(0,rule.first-900)} max={end} value={time} onChange={e=>seek(+e.target.value)}/><div className="studio-buttons"><button onClick={()=>play(!playing)}>{playing?'Pause':'Play'}</button><select aria-label="Clock speed" value={speed} onChange={e=>setSpeed(+e.target.value)}>{[1,30,300].map(n=><option key={n} value={n}>{n}×</option>)}</select><button className="rush" onClick={()=>buy(r=>[...r,{at:time,count:64}])}><Users size={16}/> Simulate buyer rush</button></div></div>
     </section></div>

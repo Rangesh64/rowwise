@@ -17,7 +17,8 @@ export function compileRule(text:string){
     if(pct.some(n=>n>100))throw Error('Percentages must be between 0 and 100.')
     const offset=day(part.match(/\d{4}-\d{2}-\d{2}/)?.[0]??base)-startDay
     const times=[...part.matchAll(new RegExp('(?:at|from|to|until)\\s+'+time,'gi'))].map(m=>offset+clock(m[1]))
-    if(/off|discount/i.test(part)&&pct.length){
+    if(/surge|markup/i.test(part)&&/remaining|wave 2/i.test(part)&&pct.length){rule.secondDiscount=-pct[0]}
+    else if(/off|discount/i.test(part)&&pct.length){
       if(/remaining|wave 2/i.test(part)){rule.secondDiscount=pct[0];continue}
       rule.discount=pct[0];rule.coverage=pct[1]??100;rule.offerStart=times[0]??rule.first
       const duration=part.match(/for (\d+)\s*(minute|hour|second)/i)

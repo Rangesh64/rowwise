@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { eventVenue, formatPrice, getEvent } from '../discovery/catalog'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { addLighting } from './illumination'
@@ -40,7 +41,9 @@ export default function Stadium(props: Props) {
     const layout = props.layout
     const seats = layout?.seats ?? northline
     const kind = layout?.kind ?? 'football'
-    const venue = props.venueSlug ?? (seats[0].id.startsWith('an-afternoon-at-lords:') ? 'lords' : kind)
+    const event = getEvent(seats[0].id.includes(':') ? seats[0].id.split(':')[0] : 'northline-derby')
+    const venue = props.venueSlug ?? (event ? eventVenue(event).slug : kind)
+    const currency = event ? eventVenue(event).currency : 'INR'
     const indoor = kind === 'cinema' || kind === 'arena'
     const target = new T.Vector3(...(layout?.target ?? [0, .7, 0] as const))
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -63,7 +66,6 @@ export default function Stadium(props: Props) {
     const roof = addArchitecture(scene, kind, venue, seats)
     const tooltip = document.createElement('div')
     tooltip.className = 'venue-tooltip'
-    tooltip.style.cssText = 'position:absolute;z-index:3;pointer-events:none;padding:8px 12px;border:1px solid #ffffff32;border-radius:8px;background:#07080ce8;color:white;font:600 12px monospace;max-width:calc(100% - 16px)'
     tooltip.hidden = true
     element.appendChild(tooltip)
     let hovered = -1
@@ -148,6 +150,7 @@ export default function Stadium(props: Props) {
       if (prior !== state) {
         if (roof.visible !== state.viewpoint) {
           roof.visible = state.viewpoint
+          lights.setInterior(state.viewpoint)
           renderer.shadowMap.needsUpdate = true
         }
         let recolor = false
@@ -162,7 +165,7 @@ export default function Stadium(props: Props) {
             backs.setColorAt(i, tint)
             recolor = true
           }
-          const lift = !state.viewpoint && status === 'selected' ? .72 : 0
+          const lift = !state.viewpoint && selected.has(seat.id) ? .72 : 0
           if (Math.abs(heights[i] - lift) > .001) lifts.set(i, lift)
           else lifts.delete(i)
         })
@@ -267,7 +270,9 @@ export default function Stadium(props: Props) {
       let nearest = event.pointerType === 'touch' ? 30 : 24
       let index = -1
       seats.forEach((seat, i) => {
-        projected.fromArray(seat.position).project(camera)
+        projected.fromArray(seat.position)
+        projected.y += heights[i] + .22
+        projected.project(camera)
         if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) return
         const distance = Math.hypot((projected.x + 1) * bounds.width / 2 - x, (1 - projected.y) * bounds.height / 2 - y)
         if (distance < nearest) { nearest = distance; index = i }
@@ -296,7 +301,7 @@ export default function Stadium(props: Props) {
         hover(index)
         if (index >= 0) {
           const seat = seats[index]
-          tooltip.textContent = `Sec ${seat.section} · Row ${seat.row} · Seat ${seat.number} · ${seat.price.toLocaleString()}`
+          tooltip.textContent = `Sec ${seat.section} · Row ${seat.row} · Seat ${seat.number} · ${formatPrice(seat.price,currency)}`
           tooltip.style.left = Math.min(canvas.clientWidth - tooltip.offsetWidth - 8, Math.max(8, event.offsetX + 12)) + 'px'
           tooltip.style.top = Math.max(8, event.offsetY - 42) + 'px'
         }

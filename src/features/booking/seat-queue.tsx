@@ -55,7 +55,8 @@ export function SeatQueue({eventId,seat,seats,inventory,now,hold,onPromotion}:Pr
   }
   if(!canJoin&&!members.length)return null
   return <section className="queue-panel" aria-label="Seat queue">
-    {canJoin && <><strong>{state ? (state.count===3?'Queue full · 3/3':'Queue: '+state.count+'/3'):'Seat queue'}</strong>
+    {canJoin && <><strong>{state ? (state.count===3?'Queue full · 3/3':state.count+' / 3 in queue'):'Seat queue'}</strong>
+    {state && <div className="queue-slots" aria-hidden="true">{[1,2,3].map(slot=><i key={slot} data-filled={slot<=state.count}/>)}</div>}
     {!members.some(m=>m.seatId===seat.id)&&<button className="outline" disabled={busy||!state||state.count>=3} onClick={()=>act(seat.id,true)}>Join queue</button>}</>}
     {members.map(row=>{
       const place=seats.get(row.seatId)

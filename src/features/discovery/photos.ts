@@ -2,12 +2,13 @@ import sources from './photo-sources.json'
 
 export type VenuePhoto = ReturnType<typeof photo>
 
-function photo(key: keyof typeof sources, caption: string) {
+export function photo(key: keyof typeof sources, caption: string) {
   return { src: `/photography/${key}.webp`, caption, ...sources[key] }
 }
 
 export const venuePhotos: Record<string, VenuePhoto[]> = {
   chinnaswamy: [
+    photo('chinnaswamy-2024', 'Chinnaswamy Stadium during the India vs New Zealand Test in October 2024'),
     photo('chin2', 'RCB face Rajasthan Royals under the Bengaluru floodlights'),
     photo('chin1', 'Mumbai Indians visit RCB, seen from the covered stand'),
     photo('chin3', 'RCB warm up before the Cape Cobras match'),

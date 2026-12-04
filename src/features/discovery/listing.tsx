@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { MapPin, Search, Ticket } from 'lucide-react'
+import { ArrowUpRight, MapPin, Search, Ticket } from 'lucide-react'
 import { snapshot } from '../booking/gateway'
 import { isAvailable } from '../booking/inventory'
 import { layoutFor } from '../venue/layout'
@@ -37,7 +37,7 @@ function EventCard({ event }: { event: Event }) {
     <div className="rw-card-image"><img src={photo.src} alt={photo.caption} loading="lazy"/><span className="rw-card-category">{event.category}</span>
       {quote && quote.count > 0 && <span className="rw-score" title="Highest modeled seat value currently available">Deal {quote.score}/10</span>}</div>
     <p className="rw-card-date">{eventTime(event)}</p><h3>{event.title}</h3><p className="rw-card-place"><MapPin size={14}/>{venue.name} · {venue.city}</p>
-    <div className="rw-card-foot"><strong>From {formatPrice(quote?.count ? quote.price : event.price,venue.currency)}</strong><small>{quote ? quote.count ? `${quote.count} available` : 'Sold out' : 'View seat map'}</small></div>
+    <div className="rw-card-foot"><strong>From {formatPrice(quote?.count ? quote.price : event.price,venue.currency)}</strong><small>{quote ? quote.count ? `${quote.count} available` : 'Sold out' : 'View seat map'}</small><ArrowUpRight className="rw-card-arrow" size={17} aria-hidden="true"/></div>
   </Link>
 }
 

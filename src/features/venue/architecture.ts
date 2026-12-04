@@ -195,7 +195,7 @@ function auditorium(model: Architecture, seats: Seat[], cinema: boolean, roof: A
     }
     // An inward-facing ceiling keeps the overview open from above.
     roof.quad([-18, 12, -10], [18, 12, -10], [18, 12, 23], [-18, 12, 23], '#22202b', 'interior')
-    model.quad([18, 0, 23], [18, 12, 23], [-18, 12, 23], [-18, 0, 23], '#34303b', 'interior')
+    roof.quad([18, 0, 23], [18, 12, 23], [-18, 12, 23], [-18, 0, 23], '#34303b', 'interior')
     for (const seat of seats) {
       const [x, y, z] = seat.position
       for (const side of [-1, 1]) model.box([x + side * .27, y + .12, z], [.08, .14, .54], '#66353c')
@@ -240,7 +240,7 @@ function auditorium(model: Architecture, seats: Seat[], cinema: boolean, roof: A
       roof.beam(outer, inner, .18, '#ac8f6a')
       model.beam(node(a, 52, 14), node(b, 52, 14), .23, '#d59753', 'light')
       if (Math.sin(a) < -.1) {
-        model.quad(node(a, 52, 0), node(b, 52, 0), node(b, 52, 22), node(a, 52, 22), '#41424a')
+        roof.quad(node(a, 52, 0), node(b, 52, 0), node(b, 52, 22), node(a, 52, 22), '#41424a')
       }
     }
   }

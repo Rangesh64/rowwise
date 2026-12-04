@@ -16,16 +16,16 @@ export function addLighting(scene: T.Scene, kind: VenueLayout['kind']) {
   sun.shadow.bias = -.00022
   if (!outdoor) {
     ambient.color.set('#ced5eb'); ambient.groundColor.set('#765c59')
-    ambient.intensity = .82
-    sun.position.set(0, 12, -15); sun.color.set('#ffcaa4'); sun.intensity = .78
+    ambient.intensity = 1.45
+    sun.position.set(0, 12, -15); sun.color.set('#ffcaa4'); sun.intensity = 1.3
     if (kind === 'arena') {
       const spot = new T.SpotLight('#ffeac9', 1800, 40, .34, .44)
       spot.position.set(-7, 17, -6)
       spot.target.position.set(0, 1.4, -15)
       scene.add(spot, spot.target)
     }
-    scene.background = new T.Color('#151722')
-    return { setNight: (_night: boolean) => {}, dispose: () => {} }
+    scene.background = new T.Color('#07080c')
+    return { setNight: (_night: boolean) => {}, setInterior: (_interior:boolean) => {}, dispose: () => {} }
   }
   const sky = new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false,
@@ -61,7 +61,9 @@ export function addLighting(scene: T.Scene, kind: VenueLayout['kind']) {
     rig.add(spot, spot.target, beam)
   }
   scene.add(rig)
+  scene.background = new T.Color('#07080c')
   return {
+    setInterior(interior: boolean) { dome.visible = interior },
     setNight(night: boolean) {
       rig.visible = night
       sun.visible = !night

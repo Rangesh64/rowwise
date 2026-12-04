@@ -3,7 +3,8 @@
 import {SeatQueue} from './seat-queue'
 import {MapViewport} from './map-viewport'
 import {sightline,gateFor} from '../venue/sightline'
-import {motion,useReducedMotion} from 'motion/react'
+import {motion} from 'motion/react'
+import {useReducedMotion} from '../../lib/use-reduced-motion'
 import {Columns2,Keyboard,MapPin,RotateCcw,DoorOpen,Utensils,ShoppingBag,Accessibility} from 'lucide-react'
 import Link from 'next/link'
 import {Header} from '../matchday/header'
@@ -48,7 +49,12 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   const [amenity,setAmenity]=useState('')
   const [compare,setCompare]=useState<Seat>()
   const [expanded,setExpanded]=useState(false)
-  useEffect(()=>{if(new URLSearchParams(location.search).has('finder')){setExpanded(true);document.getElementById('group-size')?.focus()}},[])
+  useEffect(()=>{
+    const query = new URLSearchParams(location.search)
+    const view = query.get('view')
+    if (view === '3d' || view === '360') setMode(view === '3d' ? 'venue' : 'seat')
+    if (query.has('finder')) setExpanded(true)
+  },[])
   const [hold, setHold] = useState<Hold>()
   const [restored, setRestored] = useState(false)
   const [receipt, setReceipt] = useState<Receipt>()
@@ -179,6 +185,14 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
     setSection(seat.section)
     setNotice('')
   }
+  const selectSeat = (seat: Seat) => {
+    choose(seat)
+    if (status(seat.id) === 'held') setExpanded(true)
+    if (ready && !hold && !busy && isAvailable(inventory,seat.id,now)) {
+      setPicks(ids => ids.includes(seat.id) ? ids.filter(id => id !== seat.id) : ids.length < 8 ? [...ids,seat.id] : ids)
+    }
+  }
+  const focusedView = sightline(focus,layout,lighting)
   function moveSeat(event: KeyboardEvent<HTMLButtonElement>, seat: Seat) {
     const movement: Record<string, [number, number]> = {
       ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
@@ -259,10 +273,10 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
 
       <div className="workspace">
         <div className="venue-column">
-          <motion.div initial={false} layout="position" className="view-bar" aria-label="Seat viewport">{(['map','venue','seat'] as const).map((key,i)=><button key={key} type="button" aria-pressed={mode===key} onClick={()=>setMode(key)}>{['2D Map','3D Venue','360° View'][i]}</button>)}<button aria-label="Reset view" onClick={()=>{setResetKey(n=>n+1);}}><RotateCcw size={16}/></button></motion.div>
+          <div className="view-bar" aria-label="Seat viewport">{(['map','venue','seat'] as const).map((key,i)=><button key={key} type="button" aria-pressed={mode===key} onClick={()=>setMode(key)}>{mode===key && !reduceMotion && <motion.span className="active-pill" layoutId="venue-view" transition={{type:'spring',stiffness:430,damping:34}}/>}<span>{['2D Map','3D Venue','360° View'][i]}</span></button>)}<button aria-label="Reset view" onClick={()=>setResetKey(n=>n+1)}><RotateCcw size={16}/></button></div>
           {mode!=='map' && <>
           <section className="scene" aria-label="Interactive 3D stadium" ref={scene}>
-            <Stadium venueSlug={venue.slug} lighting={lighting} layout={layout} resetKey={resetKey} selected={focus} picks={picks} viewpoint={viewpoint} seatStatus={status} onPick={choose} />
+            <Stadium venueSlug={venue.slug} lighting={lighting} layout={layout} resetKey={resetKey} selected={focus} picks={picks} viewpoint={viewpoint} seatStatus={status} onPick={selectSeat} />
           </section>
           {outdoor && lightSwitch}
           {viewpoint && <dl className="metrics">{Object.entries(sightline(focus,layout,lighting)).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}</>}
@@ -280,7 +294,7 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
               {rowLabels.map(row => <div className="seat-row" key={row}><span>{row}</span>{activeSeats.filter(seat => seat.row === row).map(seat =>
                 <button key={seat.id} id={`seat-${seat.id}`} type="button" tabIndex={focus.id === seat.id ? 0 : -1} onKeyDown={event => moveSeat(event, seat)} className={`seat ${status(seat.id)}${picks.includes(seat.id) ? ' picked' : ''}`}
                   aria-label={`Section ${seat.section}, row ${seat.row}, seat ${seat.number}, ${status(seat.id)}`}
-                  aria-pressed={picks.includes(seat.id)} onClick={() => {choose(seat);if(status(seat.id)==='held')setExpanded(true);if(ready&&!hold&&!busy&&isAvailable(inventory,seat.id,now))setPicks(ids=>ids.includes(seat.id)?ids.filter(id=>id!==seat.id):ids.length<8?[...ids,seat.id]:ids)}}>{seat.number}</button>)}</div>)}
+                  aria-pressed={picks.includes(seat.id)} onClick={() => selectSeat(seat)}>{seat.number}</button>)}</div>)}
             </div>
             </MapViewport>{amenity && <p role="status">{amenity} (simulated)</p>}<div className="legend"><span><i/>Available</span><span><i/>Held</span><span><i/>Booked</span><span><i/>Selected</span><span><i/>Upcoming wave</span></div>
             <details><summary>Section amenities</summary><p>{gateFor(section)} · Restrooms at entry · Food and merchandise at concourse level (simulated)</p></details>
@@ -299,14 +313,15 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
           <div className="booking-top">
             <p className="eyebrow">SECTION {focus.section} / {selectedSection.name}</p>
             <div className="seat-title"><h2>Seat {focus.row}{focus.number}</h2><strong>{money(focus.price)}</strong></div>
-            <p className="seat-state">{focusStatus === 'held' ? (hold?.seats.includes(focus.id) ? 'Held for you' : `Another customer is holding this seat · ${countdown(Date.parse(inventory[focus.id].held_until!) - now)} left`) : focusStatus === 'locked' ? 'Not released by organizer' : focusStatus === 'booked' ? 'Booked' : ready ? 'Available' : 'Checking availability…'}</p>
+            <p className="seat-state" data-status={focusStatus}>{focusStatus === 'held' ? (hold?.seats.includes(focus.id) ? 'Held for you' : `Held · ${countdown(Date.parse(inventory[focus.id].held_until!) - now)} left`) : focusStatus === 'locked' ? 'Upcoming release' : focusStatus === 'booked' ? 'Booked' : ready ? 'Available' : 'Checking availability…'}</p>
+            <div className="seat-insights"><span>{focusedView['View quality']}</span><span>{focusedView['Light and glare']}</span></div>
             <button className="outline" type="button" onClick={add} disabled={!ready || (focusStatus !== 'available' && !picks.includes(focus.id)) || Boolean(hold) || busy || (picks.length >= 8 && !picks.includes(focus.id))}>{picks.includes(focus.id) ? 'Remove from selection' : 'Add this seat'}</button>
             {(focusStatus !== 'available' || conflict) && !hold && <p className="alternative">{alternatives.length ? alternatives.map(group=><button key={group[0].id} className="outline" disabled={!ready||busy} onClick={()=>suggest(group)}>Try section {group[0].section} · {group.map(s=>s.row+s.number).join(', ')}</button>) : 'No matching seats are available.'}</p>}
           </div>
           {ready && <SeatQueue seat={focus} seats={seatById} inventory={inventory} now={now} hold={hold} eventId={event.slug} onPromotion={acceptPromotion}/>}
           <div className="group">
             <div><h3>Sit together</h3><p>Find adjacent seats near this spot.</p></div>
-            <div className="group-actions"><label className="sr-only" htmlFor="group-size">Group size</label><select id="group-size" value={groupSize} onChange={event => setGroupSize(Number(event.target.value))}>{[1,2,3,4,5,6,7,8].map(count => <option key={count} value={count}>{count} seats</option>)}</select>
+            <div className="group-actions"><div className="seat-counts" role="group" aria-label="Group size">{[1,2,3,4,5,6,7,8].map(count => <button key={count} type="button" aria-label={count + (count === 1 ? ' seat' : ' seats')} aria-pressed={groupSize===count} onClick={()=>setGroupSize(count)}>{count}</button>)}</div>
             <button className="outline" type="button" disabled={!ready || Boolean(hold) || busy} onClick={() => suggest(bestGroup(inventory, groupSize, focus, now, seats, preferences))}>Find best seats</button></div>
             <div className="preferences"><label>Maximum per seat ({venue.currency})<input type="number" min="1" value={budget} onChange={e=>setBudget(e.target.value)} placeholder="Any price"/></label><label><input type="checkbox" checked={accessible} onChange={e=>setAccessible(e.target.checked)}/> Step-free demo positions only</label><label><input type="checkbox" checked={aisle} onChange={e=>setAisle(e.target.checked)}/> Include an aisle seat</label></div>
           </div>

@@ -33,12 +33,16 @@ export const diningSpots: DiningSpot[] = [
   {id:'lotus-cafe',venue:'northline',name:'Lotus Cafe',area:'Juhu · Mumbai city pick',description:'A late supper of Indian and international dishes in Juhu.',vibes:['Friends','Family','Solo'],late:true,source:juhu,schedule:[hours(420,1620)]},
 ]
 
-export function servesAt(spot: DiningSpot, instant: number, timeZone: string) {
+export function serviceWindow(spot: DiningSpot, instant: number, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-US',{timeZone,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(instant)
   const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
   const day = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(part('weekday'))
   const minute = Number(part('hour')) * 60 + Number(part('minute'))
-  return spot.schedule.some(({days,open,close}) =>
+  return spot.schedule.find(({days,open,close}) =>
     (days.includes(day) && minute >= open && minute < close) ||
     (days.includes((day + 6) % 7) && minute + 1440 < close))
+}
+
+export function servesAt(spot: DiningSpot, instant: number, timeZone: string) {
+  return Boolean(serviceWindow(spot, instant, timeZone))
 }
