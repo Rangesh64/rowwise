@@ -27,6 +27,12 @@ test('aisles and section boundaries are not contiguous',()=>{
  const free=[seats[15],seats[128]]
  assert.equal(bestGroup(occupied(free.map(s=>s.id)),2,anchor,0,seats).length,0)
 })
+test('seat finder keeps groups on one side of the venue map aisle',()=>{
+ const free=[seats[7],seats[8]]
+ assert.ok(free.every(seat=>seat.aisle))
+ assert.notEqual(free[0].block,free[1].block)
+ assert.equal(bestGroup(occupied(free.map(seat=>seat.id)),2,anchor,0,seats).length,0)
+})
 test('avoid stranding one available seat when a complete group exists',()=>{
  const free=[...seats.slice(0,4),...seats.slice(16,19)]
  const group=bestGroup(occupied(free.map(s=>s.id)),3,anchor,0,seats)

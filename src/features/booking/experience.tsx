@@ -2,16 +2,19 @@
 
 import {SeatQueue} from './seat-queue'
 import {MapViewport} from './map-viewport'
-import {sightline,gateFor} from '../venue/sightline'
+import {sightline} from '../venue/sightline'
+import {VenueMapOverview} from './venue-map-overview'
+import mapStyles from './venue-map.module.css'
 import {motion} from 'motion/react'
 import {useReducedMotion} from '../../lib/use-reduced-motion'
-import {Columns2,Keyboard,MapPin,RotateCcw,DoorOpen,Utensils,ShoppingBag,Accessibility,Heart,X} from 'lucide-react'
+import {Columns2,Keyboard,MapPin,RotateCcw,Heart,X} from 'lucide-react'
 import Link from 'next/link'
 import {Header} from '../matchday/header'
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { rowLabels, type Seat } from '../venue/geometry'
 import { layoutFor } from '../venue/layout'
+import { venueMapFor } from '../venue/maps'
 import { events, eventVenue, eventTime, formatPrice, type Event } from '../discovery/catalog'
 import { supabase } from '../../lib/supabase'
 import { confirmHold, guestPass, holdSeats, releaseHold, snapshot, subscribe } from './gateway'
@@ -25,6 +28,7 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   const layout = useMemo(()=>layoutFor(event),[event])
   const {seats,sections} = layout
   const venue = eventVenue(event)
+  const venueMap = venueMapFor(venue.slug)
   const money = (amount:number)=>formatPrice(amount,venue.currency)
   const seatById = useMemo(()=>new Map(seats.map(seat=>[seat.id,seat])),[seats])
   const initialSeat = seats.find(seat=>seat.row==='D'&&seat.number===10)!
@@ -47,7 +51,6 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
   const viewpoint=mode==='seat'
   const setViewpoint=(value:boolean)=>setMode(value?'seat':'venue')
   const [lighting,setLighting]=useState(false)
-  const [amenity,setAmenity]=useState('')
   const [compare,setCompare]=useState<Seat>()
   const [hovered,setHovered]=useState<Seat>()
   const [wishlist,setWishlist]=useState<string[]>([])
@@ -191,6 +194,7 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
 
   const selectedSection = sections.find(item => item.code === section)!
   const activeSeats = seats.filter(seat => seat.section === section)
+  const aisles = venueMap.sections.find(item => item.code === section)?.aisles ?? []
   const status = (id: string) => inventory[id]?.locked ? 'locked' : inventory[id]?.booked ? 'booked' : isAvailable(inventory, id, now) ? 'available' : 'held'
   const holdTime = (id:string) => status(id)==='held' && !hold?.seats.includes(id)
     ? countdown(Date.parse(inventory[id].held_until!) - now) : undefined
@@ -236,6 +240,14 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
     setFocus(seat)
     setSection(seat.section)
     setNotice('')
+  }
+  function chooseSection(code: string) {
+    const next = seats.find(seat => seat.section === code)
+    if (next && code !== section) {
+      choose(next)
+      setReveal(undefined)
+      setHovered(undefined)
+    }
   }
   const selectSeat = (seat: Seat) => {
     choose(seat)
@@ -355,20 +367,21 @@ export function BookingExperience({startingSeat, event = events[4]}: {startingSe
           {mode==='map' && <section className="seat-map" aria-label="Seat map">
             <div className="section-controls">
               <label htmlFor="section">Section</label>
-              <select id="section" value={section} onChange={event => {
-                const next = seats.find(seat => seat.section === event.target.value)
-                if (next) {choose(next);setAmenity('')}
-              }}>{sections.map(item => <option key={item.code} value={item.code}>{item.code} · {item.name}</option>)}</select>
+              <select id="section" value={section} onChange={event => chooseSection(event.target.value)}>{sections.map(item => <option key={item.code} value={item.code}>{item.code} · {item.name}</option>)}</select>
             </div>
-            <div className="map-heading"><span>{layout.kind==='cinema'?'SCREEN':layout.kind==='arena'?'STAGE':'FIELD OF PLAY'}</span><span>{money(selectedSection.price)} / seat</span></div>
-            <MapViewport section={section} reset={resetKey} reveal={reveal}><div className="concourse-pins">{[{label:gateFor(section),icon:DoorOpen,where:'Section entrance'},{label:'Restrooms',icon:Accessibility,where:'Entry concourse'},{label:'Food',icon:Utensils,where:'Central concourse'},{label:'Merch',icon:ShoppingBag,where:'Far concourse'}].map(({label,icon:Icon,where})=><button key={label} onClick={()=>setAmenity(where+' · '+label+' · Section '+section)} aria-label={label}><Icon size={16}/>{label}</button>)}</div><div className="rows" onPointerLeave={()=>setHovered(undefined)}>
-              {rowLabels.map(row => <div className="seat-row" key={row}><span>{row}</span>{activeSeats.filter(seat => seat.row === row).map(seat =>
-                <button key={seat.id} id={`seat-${seat.id}`} type="button" tabIndex={focus.id === seat.id ? 0 : -1} onKeyDown={event => moveSeat(event, seat)} className={`seat ${status(seat.id)}${picks.includes(seat.id) ? ' picked' : ''}`}
+            <VenueMapOverview venue={venue.slug} section={section} onSection={chooseSection}/>
+            <div className="map-heading"><span>{layout.kind==='cinema'?'ScreenX':layout.kind==='arena'?'Stage':layout.kind==='football'?'Pitch':'Wicket'} ahead</span><span>{money(selectedSection.price)} / seat</span></div>
+            <div className={mapStyles.seating} data-venue={venue.slug}>
+            <p className={mapStyles.hint}>Drag to see the full row. Use arrow keys to move between seats.</p>
+            <MapViewport section={section} reset={resetKey} reveal={reveal}><div className={`rows ${mapStyles.rows}`} onPointerLeave={()=>setHovered(undefined)}>
+              {rowLabels.map((row,index) => <div className={`seat-row ${mapStyles.row}`} data-crossway={rowLabels[index-1] === venueMap.tierAfter && index > 0} key={row}><span>{row}</span>{activeSeats.filter(seat => seat.row === row).map(seat =>
+                <button key={seat.id} id={`seat-${seat.id}`} type="button" data-aisle={aisles.includes(seat.number)} tabIndex={focus.id === seat.id ? 0 : -1} onKeyDown={event => moveSeat(event, seat)} className={`seat ${status(seat.id)}${picks.includes(seat.id) ? ' picked' : ''}`}
                   aria-label={`Section ${seat.section}, row ${seat.row}, seat ${seat.number}, ${status(seat.id)}`}
                   aria-pressed={picks.includes(seat.id)} onPointerEnter={event=>{if(event.pointerType==='mouse')setHovered(seat)}} onClick={() => selectSeat(seat)}>{seat.number}{wishlist.includes(seat.id) && <Heart className="seat-heart" size={10} fill="currentColor" aria-hidden="true"/>}</button>)}</div>)}
             </div>
-            </MapViewport>{amenity && <p role="status">{amenity} (simulated)</p>}<div className="legend"><span><i/>Available</span><span><i/>Held</span><span><i/>Booked</span><span><i/>Selected</span><span><i/>Upcoming wave</span></div>
-            <details><summary>Section amenities</summary><p>{gateFor(section)} · Restrooms at entry · Food and merchandise at concourse level (simulated)</p></details>
+            </MapViewport>
+            </div>
+            <div className="legend"><span><i/>Available</span><span><i/>Held</span><span><i/>Booked</span><span><i/>Selected</span><span><i/>Upcoming wave</span></div>
           </section>}
           {hoverTime && hovered && <p className="hover-hold"><strong>Section {hovered.section}, seat {hovered.row}{hovered.number} · Held · {hoverTime} left</strong><span>Releases automatically in {hoverTime} if not booked.</span></p>}
           <div className="utility-dock">

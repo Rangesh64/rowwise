@@ -1,5 +1,6 @@
 import type { Seat } from './geometry'
 import type { VenueLayout } from './layout'
+import { entryFor } from './maps'
 
 type Vector = [number, number, number]
 const normal = (x: number, y: number, z: number): Vector => {
@@ -15,7 +16,6 @@ export function towerPositions(kind: VenueLayout['kind']): Vector[] {
   const cricket = kind === 'cricket'
   return [-1, 1].flatMap(x => [-1, 1].map((z): Vector => [x * (cricket ? 75 : 58), cricket ? 43 : 30, z * (cricket ? 76 : 67)]))
 }
-export const gateFor = (section: string) => 'Gate ' + (Number(section) - 100)
 
 function glareImpact(seat: Seat, layout: VenueLayout, night: boolean, view: Vector) {
   if (layout.kind === 'cinema') return 'Low aisle lights'
@@ -52,6 +52,6 @@ export function sightline(seat: Seat, layout: VenueLayout, lighting: boolean) {
   return {
     'Distance': distance.toFixed(1) + ' m', 'Elevation': height.toFixed(1) + ' m', 'Neck tilt': Math.round(angle) + '°',
     'Deal score': score + '/10', 'Light and glare': glareImpact(seat, layout, lighting, normal(dx, dy, dz)),
-    'View quality': viewQuality, 'Nearest entry': gateFor(seat.section),
+    'View quality': viewQuality, 'Demo entry': entryFor(layout.venue, seat.section),
   }
 }

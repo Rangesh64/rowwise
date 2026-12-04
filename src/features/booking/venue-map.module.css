@@ -1,0 +1,117 @@
+.overview {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  margin: 12px auto 10px;
+  aspect-ratio: 5 / 3;
+}
+
+.plan {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #151921;
+  border: 1px solid #343b47;
+  border-radius: 12px;
+}
+
+.plan text {
+  fill: #e2e8f0;
+  font: 700 12px var(--mono-font), monospace;
+  text-anchor: middle;
+}
+
+.block {
+  fill: #303d50;
+  stroke: #576981;
+  stroke-width: 1;
+}
+
+.block[data-active='true'] {
+  fill: #811a38;
+  stroke: #fb7185;
+  stroke-width: 1.6;
+}
+
+.field { fill: #214637; stroke: #53816a; }
+.pitchLines { fill: none; stroke: #9abd9e; }
+.wicket { fill: #c5ad7f; }
+.nursery { fill: #24372d; stroke: #496350; }
+.stage { fill: #473755; stroke: #8a6b9d; }
+.screen { fill: none; stroke: #96c2f5; stroke-width: 2; }
+.structure { fill: #202833; stroke: #455062; }
+.pin circle { fill: #9ec5ed; }
+.pin svg { color: #16283a; }
+.pin[data-active='true'] circle { fill: #ffe59a; stroke: #fff9df; stroke-width: 2; }
+
+.section {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0 4px;
+  min-width: 30px;
+  min-height: 28px;
+  border: 1px solid #788aa1;
+  border-radius: 5px;
+  background: #243041;
+  color: #f8fafc;
+  font: 700 .72rem var(--mono-font), monospace;
+}
+
+.section[aria-pressed='true'] { background: #be123c; border-color: #fda4af; }
+.section:hover, .amenities button:hover { border-color: #f8fafc; }
+.section:focus-visible, .amenities button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; z-index: 1; }
+
+.amenities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.amenities button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #252e3a;
+  color: #e6eef7;
+  min-height: 32px;
+  border: 1px solid #526177;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: .74rem;
+  text-align: left;
+}
+
+.amenities svg { flex: none; color: #9ec5ed; }
+.amenities button[aria-pressed='true'] { border-color: #ffe59a; color: #fff4c9; }
+.mapCaption { color: #f1f5f9; font-size: .78rem; margin: 7px 0 3px; overflow-wrap: anywhere; }
+.source { color: #b6d7fd; font-size: .75rem; }
+
+.seating :global(.map-viewport) {
+  height: auto;
+  min-height: 15rem;
+}
+
+.seating :global(.map-layer) { min-width: 570px; }
+.seating .row {
+  display: flex;
+  gap: 4px;
+  padding-inline: 2px;
+  min-height: 34px;
+}
+
+.row > span { flex: 0 0 18px; color: #d6e0ed; }
+.row > button { flex: 1 1 0; min-width: 0; min-height: 34px; }
+.row [data-aisle='true'] { margin-inline-end: 12px; }
+.row[data-crossway='true'] { margin-top: 9px; }
+.seating[data-venue='lords'] .row:nth-child(-n+3) { padding-inline: 19px; }
+.seating[data-venue='phoenix-mall-of-asia'] .row:nth-child(-n+2) { padding-inline: 13px; }
+.seating[data-venue='madison-square-garden'] .row:nth-child(-n+2) { padding-inline: 18px; }
+.seating[data-venue='madison-square-garden'] .row:nth-child(n+6) { padding-inline: 7px; }
+.seating[data-venue='northline'] .row { gap: 5px; }
+.seating .rows { gap: 6px; padding: 5px; }
+
+.hint { color: #cbd5e1; font-size: .75rem; margin: 0 0 4px; }
+@media (max-width: 768px) {
+  .seating :global(.map-layer) { min-width: 665px; }
+  .row > button { min-height: 39px; }
+}

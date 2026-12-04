@@ -9,7 +9,7 @@ import type {Hold, Receipt} from '../booking/inventory'
 import {events, eventTime, eventVenue, formatPrice, getEvent} from '../discovery/catalog'
 import {venuePhotos} from '../discovery/photos'
 import {Header} from '../matchday/header'
-import {gateFor} from '../venue/sightline'
+import {entryFor} from '../venue/maps'
 
 // Code 39 narrow/wide patterns for the hexadecimal booking reference and its guard.
 const characters = '0123456789ABCDEF*'
@@ -35,7 +35,7 @@ function PassCard({receipt, full}:{receipt:Receipt;full:boolean}) {
       <p>{venue.name} · {eventTime(event)}</p>
       <div className="wallet-ticket-seats">{receipt.seats.map(id => {
         const [section,row,seat] = (id.split(':').at(-1) ?? id).split('-')
-        return <dl key={id}>{[['Entry',gateFor(section)],['Section',section],['Row',row],['Seat',seat]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        return <dl key={id}>{[['Entry',entryFor(venue.slug,section)],['Section',section],['Row',row],['Seat',seat]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       })}</div>
       <Barcode reference={receipt.reference}/>
       <p>Total · {formatPrice(receipt.total ?? 0,venue.currency)}</p>

@@ -1,5 +1,5 @@
 import {eventVenue, type Event} from '../discovery/catalog'
-import {gateFor} from '../venue/sightline'
+import {entryFor} from '../venue/maps'
 import {layoutFor} from '../venue/layout'
 import {diningSpots, servesAt, serviceWindow, type Vibe} from './dining'
 
@@ -49,7 +49,8 @@ export function buildItinerary(event: Event,input: PlanInput) {
   const arrival = start - arrivalBuffer * 60000
   const departure = arrival - input.journeyMinutes * 60000
   const route = guide[input.mode === 'Cab' ? 'cab' : input.mode === 'Drive' ? 'drive' : 'transit']
-  const gate = seat ? `Section ${seat.section}, row ${seat.row}, seat ${seat.number} · ${gateFor(seat.section)} (demo layout).` : 'Choose a seat to see its entry gate in the demo layout.'
+  const entry = seat ? entryFor(venue.slug,seat.section) : null
+  const gate = seat ? `Section ${seat.section}, row ${seat.row}, seat ${seat.number} · ${entry} (demo layout).` : 'Choose a seat to see its entry in the demo layout.'
   const endOfMeal = dinner + (input.vibe === 'Family' ? 45 : input.vibe === 'Solo' ? 35 : 60) * 60000
   const returnAdvice = input.mode === 'Transit' ? 'Check the last service before dinner and arrange a cab if it ends earlier.' : input.mode === 'Cab' ? 'Meet your booked cab at a designated, well-lit pickup point.' : 'Allow time to reach your parked car before the garage closes.'
   const destination = venue.slug === 'northline' ? (restaurant?.name ?? 'Juhu') + ', Juhu, Mumbai' : venue.name + ', ' + venue.city
@@ -60,7 +61,7 @@ export function buildItinerary(event: Event,input: PlanInput) {
     during:guide.inside,
     after:restaurant ? `Scheduled finish ${format(end)}. Aim for ${restaurant.name} at ${format(dinner)}. ${restaurant.description} Plan to head home around ${format(endOfMeal)}. ${returnAdvice}` : `Scheduled finish ${format(end)}. The listed restaurants have no matching service window. Eat before the event or arrange your return after the show. ${returnAdvice}`,
     departure:format(departure), arrival:format(arrival), end:format(end), dinner:format(dinner), breakLabel:guide.break,
-    entryGate:seat ? gateFor(seat.section) : null,
+    entryGate:entry,
     restaurant:restaurant ? {id:restaurant.id,name:restaurant.name,area:restaurant.area,source:restaurant.source,close:serviceWindow(restaurant,dinner,venue.timezone)?.close} : null,
     directions:'https://www.google.com/maps/dir/?' + params.toString(),
     available:options.map(({id,name,vibes})=>({id,name,vibes})),
